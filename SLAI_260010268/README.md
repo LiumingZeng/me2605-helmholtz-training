@@ -72,6 +72,17 @@ Submit the job, open its log, and copy:
 - the per-100-step `step ... loss ... relL2 ...` lines,
 - the final `[result]` JSON.
 
+## 4b. Comparison and scale-up jobs
+
+After the setup job succeeds, two batch scripts are available:
+
+- `run_sweep.sh`: n=2/4, tanh/sin, 5000 steps, one job (~4 minutes).
+  - Job name suggestion: `SLAI_260010268-sweep-n2n4`
+  - Startup: `bash run_sweep.sh`
+- `run_scaleup.sh`: n=8, width 256, depth 4, 10000 steps, tanh/sin.
+  - Job name suggestion: `SLAI_260010268-scaleup-n8`
+  - Startup: `bash run_scaleup.sh`
+
 ## 5. Outputs
 
 `train.py` writes under `SLAI_260010268/runs/<name>/`:
