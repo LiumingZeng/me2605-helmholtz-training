@@ -38,20 +38,23 @@ This reproduces the local pilot and is the phenomenon the project studies.
   Fourier features, soft boundary, output scaling, and curriculum n=2->4->8
   did not recover the n=8 solution. The failure is not a single missing knob.
 
-## 2026-12-11 — NPU recipe validation (3 seeds)
+## 2026-12-12 — NPU baseline vs recipe (3 seeds)
 
-n=2, sin, peak lr 5e-3 with cosine decay, 5000 steps. Baseline is lr=1e-3,
-seed 0 (37.2 s to 1e-2, final 2.589e-3).
+n=2, sin, 5000 Adam steps. Baseline: lr=1e-3, constant. Recipe: peak lr=5e-3,
+cosine decay. Same seeds.
 
-| seed | time to 1e-2 | time to 5.6e-3 | final rel L2 |
-|---|---|---|---|
-| 0 | 29.21 s | 36.0 s | 2.269e-3 |
-| 1 | 26.62 s | 33.5 s | 1.747e-3 |
-| 2 | 19.30 s | 23.7 s | 1.021e-3 |
-| mean | **25.0 s** | **31.1 s** | **1.68e-3** |
+| seed | baseline t(1e-2) | recipe t(1e-2) | baseline t(5.6e-3) | recipe t(5.6e-3) | baseline final | recipe final |
+|---|---|---|---|---|---|---|
+| 0 | 37.2 s | 29.2 s | 40.4 s | 36.0 s | 2.589e-3 | 2.269e-3 |
+| 1 | 37.8 s | 26.6 s | 46.7 s | 33.5 s | 3.680e-2 | 1.747e-3 |
+| 2 | 38.5 s | 19.3 s | 39.6 s | 23.7 s | 4.071e-3 | 1.021e-3 |
+| mean | **37.8 s** | **25.0 s** | **42.2 s** | **31.1 s** | **1.45e-2** | **1.68e-3** |
 
-All three seeds satisfy both proposal targets: `1e-2` within 32.3 s and
-`5.6e-3` within 47.0 s. Time-to-1e-2 improves by **32.7%** over the baseline.
+- Time-to-1e-2 improves by **33.8%** on average (37.8 s -> 25.0 s).
+- Time-to-5.6e-3 improves by **10.9%, 28.3%, 40.2%** per seed; all three
+  seeds beat the baseline by at least 10%.
+- The baseline final error is unstable across seeds (seed 1 ends at 3.68e-2
+  after crossing 1e-2); the recipe is consistently in the 1e-3 range.
 
 The recipe does **not** rescue the higher-frequency cases:
 
