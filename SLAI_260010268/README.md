@@ -23,6 +23,7 @@ to any other path.
 
 ```bash
 ssh SLAI_260010268
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
 cd /mnt/model/NN_Training/260010268/SLAI_260010268
 python check_env.py
 ```
@@ -58,8 +59,11 @@ Use the **New training job** dialog:
 
 ```bash
 cd /mnt/model/NN_Training/260010268/SLAI_260010268
-python train.py --n 2 --activation sin --steps 5000 --seed 0
+bash run_train.sh --n 2 --activation sin --steps 5000 --seed 0
 ```
+
+`run_train.sh` sources `/usr/local/Ascend/ascend-toolkit/set_env.sh` before
+launching `train.py`.
 
 Submit the job, open its log, and copy:
 
@@ -80,6 +84,8 @@ The path is on the shared filesystem, so the results are visible after the job.
 
 ## 6. Notes
 
+- `run_train.sh` sources `/usr/local/Ascend/ascend-toolkit/set_env.sh`, which
+  adds the CANN runtime (including `libhccl.so`) to `LD_LIBRARY_PATH`.
 - `train.py` sets `TORCH_DEVICE_BACKEND_AUTOLOAD=0` before importing torch, then
   imports `torch_npu` explicitly. This avoids a broken system auto-load and
   still uses the user-installed NPU backend.

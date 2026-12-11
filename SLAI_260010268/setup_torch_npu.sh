@@ -35,9 +35,19 @@ python -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is
 echo "=== install torch_npu 2.8.0 ==="
 python -m pip install --user "$WHEEL"
 
+echo "=== CANN environment ==="
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+echo "ASCEND_HOME_PATH=${ASCEND_HOME_PATH:-<unset>}"
+echo "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-<unset>}"
+find /usr/local/Ascend -name "libhccl.so" 2>/dev/null | head -5
+
 echo "=== verify ==="
 python - <<'PY'
+import os
+
+os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 import torch
+
 print("torch", torch.__version__)
 try:
     import torch_npu
