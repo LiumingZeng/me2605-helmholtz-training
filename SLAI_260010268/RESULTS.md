@@ -64,3 +64,24 @@ The recipe does **not** rescue the higher-frequency cases:
 So the speedup is specific to the sin/low-frequency regime; activation and
 frequency remain the dominant mechanism.
 
+## 2026-12-12 — dual Gauss–Newton natural-gradient PoC (local RTX 5070)
+
+Implementation: `ngd_finetune.py`, residual-space Gauss–Newton step
+`delta = J^T (J J^T + lambda I)^(-1) r`, row-by-row Jacobian, backtracking
+line search.
+
+- n=2 checkpoint `runs/curr_n2` (relL2 5.94e-2):
+  - 20 NGD steps, m=400, damping=1e-3, lr=1.0
+  - relL2 **5.94e-2 -> 4.77e-3** (12.5x lower)
+  - residual loss 1.43e-4 -> 3.67e-6 (97% lower)
+- n=4 failed checkpoint `runs/curr_n4` (relL2 0.66):
+  - NGD lowers the residual on a 400-point subset but relL2 stays 0.66-0.72;
+  - full 1600-point NGD reduces the residual only ~2% per step.
+  - NGD does **not** rescue the high-frequency failure.
+
+This supports the mechanism conclusion: second-order preconditioning helps
+the trainable low-frequency regime, but the n=4 failure is not just
+optimizer conditioning.
+
+NPU NGD run pending: `run_ngd.sh` starting from the seed-2 recipe checkpoint.
+
