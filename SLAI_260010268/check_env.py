@@ -18,6 +18,10 @@ import shutil
 import subprocess
 import sys
 
+# Avoid auto-loading a broken system torch_npu; torch_npu is imported
+# explicitly below.
+os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
+
 
 def run(cmd: list[str], timeout: int = 15) -> str:
     if shutil.which(cmd[0]) is None:
