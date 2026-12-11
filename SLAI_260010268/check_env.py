@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Print the Hetao training environment (safe, read-only).
+"""Print the SLAI training environment (safe, read-only).
 
 Run in the debug pool:
     source ~/anaconda3/etc/profile.d/conda.sh

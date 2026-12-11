@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Helmholtz PINN baseline for the Hetao job scheduler.
+"""Helmholtz PINN baseline for the SLAI job scheduler.
 
 The scheduler assigns devices; this script auto-detects Ascend NPU (torch_npu)
 or CUDA and uses the first visible device. It writes metrics/history under
@@ -8,7 +8,7 @@ runs/<name>/ so the results are visible on the shared filesystem.
 Example startup command on the job submission page:
     source ~/anaconda3/etc/profile.d/conda.sh
     conda activate myenv
-    cd /mnt/model/NN_Training/260010268/hetao_job
+    cd /mnt/model/NN_Training/260010268/SLAI_260010268
     python train.py --n 2 --activation sin --steps 5000 --seed 0
 """
 

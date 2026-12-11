@@ -1,6 +1,6 @@
-# Hetao job package
+# SLAI_260010268 job package
 
-This folder is uploaded to the Hetao shared filesystem and run through the job
+This folder is uploaded to the SLAI shared filesystem and run through the job
 submission page. Everything is written under
 `/mnt/model/NN_Training/260010268/` only.
 
@@ -9,19 +9,19 @@ submission page. Everything is written under
 From the local repo directory (`D:\ME2603FinalProject\me2605-helmholtz-training`):
 
 ```powershell
-scp -r -P 22 ".\hetao_job" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
+scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
 ```
 
-This creates `/mnt/model/NN_Training/260010268/hetao_job`. Do not upload to any
+This creates `/mnt/model/NN_Training/260010268/SLAI_260010268`. Do not upload to any
 other path.
 
 ## 2. Check the debug-pool environment
 
 ```bash
-ssh -p 22 s260010268@10.1.30.10
+ssh SLAI_260010268
 source ~/anaconda3/etc/profile.d/conda.sh
 conda activate myenv
-cd /mnt/model/NN_Training/260010268/hetao_job
+cd /mnt/model/NN_Training/260010268/SLAI_260010268
 python check_env.py
 ```
 
@@ -32,14 +32,14 @@ devices, and the conda environment.
 
 Use the **New training job** dialog:
 
-- **Job name:** `helmholtz-n2-sin`
+- **Job name:** `SLAI_260010268-n2-sin`
 - **Physical cards:** `1 cards (2 die)`
 - **Startup command:**
 
 ```bash
 source ~/anaconda3/etc/profile.d/conda.sh
 conda activate myenv
-cd /mnt/model/NN_Training/260010268/hetao_job
+cd /mnt/model/NN_Training/260010268/SLAI_260010268
 python train.py --n 2 --activation sin --steps 5000 --seed 0
 ```
 
@@ -51,7 +51,7 @@ Submit the job, open its log, and copy:
 
 ## 4. Outputs
 
-`train.py` writes under `hetao_job/runs/<name>/`:
+`train.py` writes under `SLAI_260010268/runs/<name>/`:
 
 ```
 metrics.json    final error, time-to-1e-2/1e-3, environment
@@ -65,7 +65,7 @@ The path is on the shared filesystem, so the results are visible after the job.
 - `train.py` auto-detects Ascend NPU (`torch_npu`), CUDA, or CPU. The scheduler
   sets the visible devices; do not hardcode `npu:0` or `cuda:0`.
 - `check_env.py` is read-only and safe to run in the debug pool.
-- If `myenv` does not exist, activate the environment that the Hetao image
+- If `myenv` does not exist, activate the environment that the SLAI image
   provides and tell me its name; I will adjust the startup command.
 - Keep all writes under `/mnt/model/NN_Training/260010268/`; do not touch other
   users' folders.
