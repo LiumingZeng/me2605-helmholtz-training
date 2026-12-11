@@ -105,9 +105,11 @@ class SinAct(nn.Module):
         return torch.sin(x)
 
 
-def make_net(width: int, depth: int, activation: str) -> nn.Sequential:
+def make_net(
+    width: int, depth: int, activation: str, in_dim: int = 2
+) -> nn.Sequential:
     layers: list[nn.Module] = []
-    prev = 2
+    prev = in_dim
     for _ in range(depth):
         layers.append(nn.Linear(prev, width))
         layers.append(SinAct() if activation == "sin" else nn.Tanh())
@@ -122,14 +124,57 @@ def make_net(width: int, depth: int, activation: str) -> nn.Sequential:
 
 
 class HardModel(nn.Module):
-    """u = x(1-x)y(1-y) * N(x,y), so u = 0 on the boundary."""
+    """u = x(1-x)y(1-y) * N(x,y), so u = 0 on the boundary.
 
-    def __init__(self, net: nn.Module) -> None:
+    With hard=False the network output is returned directly and the boundary
+    condition must be imposed through a soft penalty.
+    """
+
+    def __init__(
+        self, net: nn.Module, hard: bool = True, output_scale: float = 1.0
+    ) -> None:
         super().__init__()
         self.net = net
+        self.hard = hard
+        self.output_scale = output_scale
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        raw = self.net(x)
+        raw = self.net(x) * self.output_scale
+        if not self.hard:
+            return raw
+        bc = x[:, 0:1] * (1.0 - x[:, 0:1]) * x[:, 1:2] * (1.0 - x[:, 1:2])
+        return bc * raw
+
+
+class FourierHardModel(nn.Module):
+    """Fourier-feature input + hard boundary constraint.
+
+    gamma(x) = [sin(2 pi s x), cos(2 pi s x), sin(2 pi s y), cos(2 pi s y)],
+    with s chosen to match the target wavenumber k0/(2 pi) = n.
+    """
+
+    def __init__(
+        self,
+        net: nn.Module,
+        scale: float,
+        hard: bool = True,
+        output_scale: float = 1.0,
+    ) -> None:
+        super().__init__()
+        self.net = net
+        self.scale = scale
+        self.hard = hard
+        self.output_scale = output_scale
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        fx = 2.0 * math.pi * self.scale * x[:, 0:1]
+        fy = 2.0 * math.pi * self.scale * x[:, 1:2]
+        features = torch.cat(
+            [torch.sin(fx), torch.cos(fx), torch.sin(fy), torch.cos(fy)], dim=1
+        )
+        raw = self.net(features) * self.output_scale
+        if not self.hard:
+            return raw
         bc = x[:, 0:1] * (1.0 - x[:, 0:1]) * x[:, 1:2] * (1.0 - x[:, 1:2])
         return bc * raw
 
@@ -159,6 +204,17 @@ def grid_points(n: int, device: torch.device) -> torch.Tensor:
     return torch.stack([xx.reshape(-1), yy.reshape(-1)], dim=1)
 
 
+def boundary_points(n_per_side: int, device: torch.device) -> torch.Tensor:
+    t = torch.linspace(0.0, 1.0, n_per_side, device=device)
+    zeros = torch.zeros_like(t)
+    ones = torch.ones_like(t)
+    bottom = torch.stack([t, zeros], dim=1)
+    top = torch.stack([t, ones], dim=1)
+    left = torch.stack([zeros, t], dim=1)
+    right = torch.stack([ones, t], dim=1)
+    return torch.cat([bottom, top, left, right], dim=0)
+
+
 def exact_solution(x: torch.Tensor, k0: float) -> torch.Tensor:
     return torch.sin(k0 * x[:, 0:1]) * torch.sin(k0 * x[:, 1:2])
 
@@ -186,6 +242,56 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--eval-every", type=int, default=100)
     parser.add_argument("--out", default=None, help="Output directory.")
     parser.add_argument(
+        "--normalize-residual",
+        action="store_true",
+        help="Divide the PDE residual by k0^2 to keep loss/gradients O(1).",
+    )
+    parser.add_argument(
+        "--fourier-features",
+        action="store_true",
+        help="Feed sin/cos(2*pi*s*x) and sin/cos(2*pi*s*y) to the network.",
+    )
+    parser.add_argument(
+        "--fourier-scale",
+        type=float,
+        default=0.0,
+        help="Fourier feature frequency in wavelengths; 0 uses n.",
+    )
+    parser.add_argument(
+        "--soft-boundary",
+        action="store_true",
+        help="Do not use the hard x(1-x)y(1-y) factor; add a soft boundary loss.",
+    )
+    parser.add_argument(
+        "--bc-weight",
+        type=float,
+        default=100.0,
+        help="Weight of the soft boundary loss (used with --soft-boundary).",
+    )
+    parser.add_argument(
+        "--output-scale",
+        type=float,
+        default=1.0,
+        help="Multiply the network output by this constant (useful at high n).",
+    )
+    parser.add_argument(
+        "--init-from",
+        default=None,
+        help="Load a model.pt checkpoint before training (curriculum).",
+    )
+    parser.add_argument(
+        "--scheduler",
+        choices=["none", "cosine"],
+        default="none",
+        help="Learning-rate schedule.",
+    )
+    parser.add_argument(
+        "--min-lr",
+        type=float,
+        default=0.0,
+        help="Minimum lr for cosine decay; 0 uses lr/10.",
+    )
+    parser.add_argument(
         "--train-per-wavelength",
         type=int,
         default=10,
@@ -206,9 +312,21 @@ def main() -> None:
     seed_everything(args.seed, device)
     env = env_report(device, backend)
 
+    fourier_scale = args.fourier_scale if args.fourier_scale > 0 else float(args.n)
+    suffix = "_norm" if args.normalize_residual else ""
+    if args.fourier_features:
+        suffix += f"_ff{int(fourier_scale)}"
+    if args.soft_boundary:
+        suffix += "_soft"
+    if args.output_scale != 1.0:
+        suffix += f"_os{args.output_scale:g}"
+    if args.init_from:
+        suffix += "_init"
+    if args.scheduler == "cosine":
+        suffix += "_cos"
     out_dir = Path(
         args.out
-        or f"runs/n{args.n}_{args.activation}_w{args.width}_d{args.depth}_seed{args.seed}"
+        or f"runs/n{args.n}_{args.activation}_w{args.width}_d{args.depth}_seed{args.seed}{suffix}"
     )
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -219,10 +337,39 @@ def main() -> None:
     train_points = grid_points(n_train, device).requires_grad_(True)
     test_points = grid_points(n_test, device)
     test_exact = exact_solution(test_points, k0)
+    boundary = (
+        boundary_points(max(10 * args.n, 80), device)
+        if args.soft_boundary
+        else None
+    )
 
-    net = make_net(args.width, args.depth, args.activation).to(device)
-    model = HardModel(net).to(device)
+    in_dim = 4 if args.fourier_features else 2
+    net = make_net(
+        args.width, args.depth, args.activation, in_dim=in_dim
+    ).to(device)
+    hard = not args.soft_boundary
+    if args.fourier_features:
+        model = FourierHardModel(
+            net,
+            fourier_scale,
+            hard=hard,
+            output_scale=args.output_scale,
+        ).to(device)
+    else:
+        model = HardModel(
+            net, hard=hard, output_scale=args.output_scale
+        ).to(device)
+    if args.init_from:
+        state = torch.load(args.init_from, map_location=device)
+        model.load_state_dict(state)
+        print(f"[init] loaded {args.init_from}")
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    scheduler = None
+    if args.scheduler == "cosine":
+        min_lr = args.min_lr if args.min_lr > 0 else args.lr * 0.1
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=args.steps, eta_min=min_lr
+        )
 
     history: list[dict] = []
     time_to_1e2 = None
@@ -233,9 +380,16 @@ def main() -> None:
         optimizer.zero_grad(set_to_none=True)
         u = model(train_points)
         residual = pde_residual(u, train_points, k0)
+        if args.normalize_residual:
+            residual = residual / (k0**2)
         loss = torch.mean(residual**2)
+        if boundary is not None:
+            u_b = model(boundary)
+            loss = loss + args.bc_weight * torch.mean(u_b**2)
         loss.backward()
         optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
 
         if step % args.eval_every == 0 or step == args.steps:
             sync(device)
@@ -258,6 +412,7 @@ def main() -> None:
 
     sync(device)
     total = time.perf_counter() - start
+    torch.save(model.state_dict(), out_dir / "model.pt")
     result = {
         "args": vars(args),
         "env": env,
