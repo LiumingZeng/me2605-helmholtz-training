@@ -83,5 +83,26 @@ This supports the mechanism conclusion: second-order preconditioning helps
 the trainable low-frequency regime, but the n=4 failure is not just
 optimizer conditioning.
 
-NPU NGD run pending: `run_ngd.sh` starting from the seed-2 recipe checkpoint.
+NPU NGD run (seed-2 recipe checkpoint, relL2 1.021e-3):
+
+- 30 dual Gauss–Newton steps: relL2 **6.671e-4** (35% lower)
+- residual loss 1.61e-2 -> 7.17e-3 (55% lower)
+- 54 s; the 400x400 linear solve falls back to CPU on NPU, which is fine.
+
+NGD is a useful final polish for an already trainable solution, but it does
+not rescue the n=4 high-frequency failure.
+
+## Frequency-scaling map (pending n=16/32)
+
+| n | k0 = 2*pi*n | wavelengths | points (10/λ) | status |
+|---|---|---|---|---|
+| 2 | 4*pi ~ 12.6 | 2 | 400 | sin works (1e-3) |
+| 4 | 8*pi ~ 25.1 | 4 | 1,600 | fails (1.0) |
+| 8 | 16*pi ~ 50.3 | 8 | 6,400 | fails (1.0) |
+| 16 | 32*pi ~ 100.5 | 16 | 25,600 | pending (`run_n16.sh`) |
+| 32 | 64*pi ~ 201 | 32 | 102,400 | pending (`run_n32.sh`) |
+
+The n=16 and n=32 runs use width 256, depth 4, residual normalization, and
+10 points per wavelength. They are stress tests to locate the failure
+boundary, not expected to train with the current recipe.
 
