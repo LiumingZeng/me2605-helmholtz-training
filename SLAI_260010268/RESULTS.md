@@ -38,12 +38,26 @@ This reproduces the local pilot and is the phenomenon the project studies.
   Fourier features, soft boundary, output scaling, and curriculum n=2->4->8
   did not recover the n=8 solution. The failure is not a single missing knob.
 
-## Local recipe pilot (RTX 5070, to be confirmed on NPU)
+## 2026-12-11 — NPU recipe validation (3 seeds)
 
-- n=2, sin, lr=5e-3, cosine decay, 5000 steps:
-  - time to 1e-2: **23.2 s** (baseline 35.9 s)
-  - time to 5.6e-3: **28.2 s** (target <= 47 s)
-  - final rel L2: **1.34e-3** (baseline 5.6e-3)
+n=2, sin, peak lr 5e-3 with cosine decay, 5000 steps. Baseline is lr=1e-3,
+seed 0 (37.2 s to 1e-2, final 2.589e-3).
 
-The recipe is being validated with 3 seeds on the NPU (`run_recipe.sh`).
+| seed | time to 1e-2 | time to 5.6e-3 | final rel L2 |
+|---|---|---|---|
+| 0 | 29.21 s | 36.0 s | 2.269e-3 |
+| 1 | 26.62 s | 33.5 s | 1.747e-3 |
+| 2 | 19.30 s | 23.7 s | 1.021e-3 |
+| mean | **25.0 s** | **31.1 s** | **1.68e-3** |
+
+All three seeds satisfy both proposal targets: `1e-2` within 32.3 s and
+`5.6e-3` within 47.0 s. Time-to-1e-2 improves by **32.7%** over the baseline.
+
+The recipe does **not** rescue the higher-frequency cases:
+
+- n=4 sin, lr=5e-3 cosine: relL2 1.0 (no training).
+- n=2 tanh, lr=5e-3 cosine: relL2 1.021 (no training).
+
+So the speedup is specific to the sin/low-frequency regime; activation and
+frequency remain the dominant mechanism.
 
