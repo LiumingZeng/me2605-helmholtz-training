@@ -9,7 +9,9 @@
 #   cd /mnt/model/NN_Training/260010268/SLAI_260010268
 #   bash setup_torch_npu.sh
 
-set -u
+# CANN's set_env.sh references LD_LIBRARY_PATH directly, so do not use
+# `set -u` here.
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
 
 PROJECT=/mnt/model/NN_Training/260010268/SLAI_260010268
 WHEEL="$PROJECT/wheels/torch_npu-2.8.0-cp39-cp39-manylinux_2_28_aarch64.whl"
@@ -30,7 +32,7 @@ find /usr/local/Ascend -maxdepth 4 -name set_env.sh 2>/dev/null || true
 cat /usr/local/Ascend/ascend-toolkit/latest/version.cfg 2>/dev/null || true
 
 echo "=== existing torch ==="
-python -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())" 2>&1 || true
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())" 2>&1 || true
 
 echo "=== install torch_npu 2.8.0 ==="
 python -m pip install --user "$WHEEL"

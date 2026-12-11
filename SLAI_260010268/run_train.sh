@@ -5,7 +5,9 @@
 #   cd /mnt/model/NN_Training/260010268/SLAI_260010268
 #   bash run_train.sh --n 2 --activation sin --steps 5000 --seed 0
 
-set -u
+# CANN's set_env.sh references LD_LIBRARY_PATH directly, so do not use
+# `set -u` here.
+export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
 
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 
