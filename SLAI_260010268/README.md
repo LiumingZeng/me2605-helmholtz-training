@@ -46,8 +46,9 @@ bash setup_torch_npu.sh
 ```
 
 The script prints the CANN paths, installs the bundled cp39/aarch64
-`torch_npu 2.8.0` wheel with `pip install --user`, and verifies
-`torch.npu.is_available()` / `torch.npu.device_count()`. Paste the log.
+`torch_npu 2.8.0` wheel plus `importlib_metadata`/`zipp` with `pip install
+--user`, and verifies `torch.npu.is_available()` / `torch.npu.device_count()`.
+Paste the log.
 
 ## 4. Submit a training job (website form)
 
