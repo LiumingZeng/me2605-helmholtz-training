@@ -108,19 +108,27 @@ class SinAct(nn.Module):
 def make_net(
     width: int, depth: int, activation: str, in_dim: int = 2
 ) -> nn.Sequential:
+    """Match DeepXDE's FNN construction and initialization order.
+
+    DeepXDE creates each Linear layer and immediately applies Glorot uniform
+    to its weight and zeros to its bias, so the RNG consumption order is
+    layer-by-layer.  Doing the same here makes the initial weights match the
+    official FNN for the same torch seed.
+    """
     layers: list[nn.Module] = []
     prev = in_dim
     for _ in range(depth):
-        layers.append(nn.Linear(prev, width))
+        linear = nn.Linear(prev, width)
+        nn.init.xavier_uniform_(linear.weight)  # Glorot uniform
+        nn.init.zeros_(linear.bias)
+        layers.append(linear)
         layers.append(SinAct() if activation == "sin" else nn.Tanh())
         prev = width
-    layers.append(nn.Linear(prev, 1))
-    net = nn.Sequential(*layers)
-    for module in net:
-        if isinstance(module, nn.Linear):
-            nn.init.xavier_uniform_(module.weight)  # Glorot uniform
-            nn.init.zeros_(module.bias)
-    return net
+    linear = nn.Linear(prev, 1)
+    nn.init.xavier_uniform_(linear.weight)
+    nn.init.zeros_(linear.bias)
+    layers.append(linear)
+    return nn.Sequential(*layers)
 
 
 class HardModel(nn.Module):
@@ -253,6 +261,35 @@ def uniform_boundary_points(
     left = torch.stack([zeros, t], dim=1)
     right = torch.stack([ones, t], dim=1)
     return torch.cat([bottom, top, left, right], dim=0)
+
+
+def hammersley_boundary_points(
+    n_points: int, device: torch.device
+) -> torch.Tensor:
+    """DeepXDE Rectangle.random_boundary_points(..., random='Hammersley').
+
+    DeepXDE samples n+2 points on [0,1), removes points too close to the
+    corners (1/4, 3/4 of the perimeter), keeps n, and maps the perimeter
+    parameter to the four sides of the unit square.
+    """
+    m = n_points + 2
+    idx = np.arange(1, m + 1)
+    u = _van_der_corput(idx, 2)
+    u = u[~np.isclose(u, 0.25)]
+    u = u[~np.isclose(u, 0.75)]
+    u = u[:n_points]
+    u = u * 4.0
+    pts = []
+    for value in u:
+        if value < 1.0:
+            pts.append([value, 0.0])
+        elif value < 2.0:
+            pts.append([1.0, value - 1.0])
+        elif value < 3.0:
+            pts.append([3.0 - value, 1.0])
+        else:
+            pts.append([0.0, 4.0 - value])
+    return torch.tensor(pts, dtype=torch.float32, device=device)
 
 
 def boundary_points(n_per_side: int, device: torch.device) -> torch.Tensor:
@@ -397,7 +434,7 @@ def main() -> None:
 
     if args.sampling == "hammersley":
         domain_points = hammersley_points(n_train**2, device)
-        bc_points = uniform_boundary_points(n_train, device)
+        bc_points = hammersley_boundary_points(4 * n_train, device)
         train_points = torch.cat([bc_points, domain_points], dim=0).requires_grad_(
             True
         )

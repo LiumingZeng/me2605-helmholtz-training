@@ -31,6 +31,26 @@ official DeepXDE code. **The n>=4 collapse is not a port artifact.** These
 local times are for numerical validation only; efficiency comparisons must
 be done on the same NPU.
 
+### Implementation audit vs official DeepXDE
+
+| item | result |
+|---|---|
+| Hammersley domain points (n=400/1600/3600) | maxdiff **0.0** |
+| Hammersley boundary points (n=80/160) | maxdiff **0.0** |
+| Initial weights (DeepXDE FNN vs our net, seed 0) | maxdiff **0.0** |
+| Initial PDE residual / loss | maxdiff 7e-9; loss 5207.9756 both |
+| 10 consecutive Adam steps | parameter maxdiff **0.0** (bitwise) |
+
+The implementation is algorithmically faithful: data, initialization,
+residual, loss and optimizer all match. The 5000-step n=2 trajectory differs
+(1.15e-3 official vs 5.84e-3 port) because long GPU runs diverge numerically
+(the official run does not enable deterministic kernels; our script does).
+This is a trajectory difference, not an implementation mismatch.
+
+For the A-type comparison, baseline and recipe will both be run with the same
+code and settings on the same NPU; local official-DeepXDE timings are not used
+for efficiency claims.
+
 ## 2026-12-12 — Hammersley recipe pilot (local, single seed)
 
 | run | final relL2 | time to 1e-2 |
