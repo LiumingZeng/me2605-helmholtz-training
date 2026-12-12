@@ -153,31 +153,41 @@ collocation and test sets, so Hammersley-trained checkpoints were fine-tuned
 and scored on a grid. It now follows `metrics.json["args"]["sampling"]`.
 `--max-halvings`, `--diagnose` and `--no-load` were added.
 
-First (invalid) run — grid points, 6 backtracking levels:
+First (invalid) run — grid points, 6 backtracking levels, retired.
 
-| case | start | result |
-|---|---|---|
-| n=2 recipe seed2 | 1.515e-3 | **1.149e-3** in 30 steps, 65.3 s, lr=1.0 accepted |
-| n=4 faithful seed0 | 1.000 | 1.000, loss 9.656e4 flat, **lr=0** every step |
+Corrected run (`run_ngd_fix.sh`, Hammersley points, 20 halvings):
 
-`run_ngd_fix.sh` repeats both with the correct sampler and 20 halvings, and
-adds two n=4 variants (lr 1e-2, damping 0.1). **Those results are pending.**
+| case | start | 30 steps | loss |
+|---|---|---|---|
+| n=2 recipe seed2 | 1.780e-3 | **1.112e-3** | 3.95e-2 → 1.65e-2 |
+| n=4 lr 1.0 damping 1e-3 | 1.000 | **0.788** | 8.59e4 → **1.37e4** |
+| n=4 lr 1.0 damping 0.1 | 1.000 | 0.898 | 8.59e4 → 5.71e4 |
+| n=4 fixed lr 1e-2 | 1.000 | 1.004 | 8.59e4 → 8.39e4 |
 
-### 4.4 Tangent-space diagnostic (local CPU)
+- The old "n=4 NGD is frozen" result was a six-level-backtracking artefact.
+  With 20 levels it escapes the zero solution; accepted lr starts at 1/128 and
+  grows to 0.25–0.5 as the quadratic model becomes accurate.
+- **Open question:** n=4 is at 0.788 after 30 steps but the loss is still
+  accelerating down. `run_ngd_long.sh` runs 300 steps (plus a 100-step n=2
+  reference) to decide rescue vs plateau. **Result pending.**
 
-`--diagnose --no-load` uses the same seed-0 initialisation for every n, so only
-k0 and the point set differ, then projects f onto the eigenspace of JJᵀ:
+### 4.4 Tangent-space diagnostic (NPU, `--diagnose --no-load`)
 
-| n | residual rms | λ_max | source reachable @1e-6 | @1e-8 |
-|---|---|---|---|---|
-| 2 | 71.7 | 9.99e4 | 0.39% | 16.5% |
-| 4 | 293 | 2.01e6 | 1.25% | 17.2% |
+Same seed-0 initialisation for every n, so only k0 and the points differ:
 
-- **Ruled out:** "the tangent space cannot represent the source" — at n=4 the
-  reachable fraction is larger, not smaller.
-- λ_max scales ≈ k0⁴, so a GN step scales like k0⁻⁴: the step size valid at
-  n=2 is ~16× too large at n=4. This explains the lr=0 stall and motivates
-  the lr 1e-2 variant in `run_ngd_fix.sh`.
+| n | residual rms | λ_max | ratio | src reachable @1e-6 | @1e-8 |
+|---|---|---|---|---|---|
+| 2 | 71.7 | 9.99e4 | — | 0.0039 | 0.1086 |
+| 4 | 293.2 | 2.01e6 | 20.1× | 0.0125 | 0.1140 |
+| 8 | 1200.5 | 3.58e7 | 17.9× | 0.0048 | 0.1184 |
+| 16 | 5245.2 | 6.34e8 | 17.7× | 0.0048 | 0.1190 |
+
+- **Ruled out:** "the tangent space cannot represent the source" — the
+  reachable fraction at 1e-8 is flat (0.109 → 0.119) across n.
+- **Mechanism:** λ_max grows ≈ k0⁴ (17–20× per n doubling), so the tangent
+  space stiffens by four orders of magnitude while what it can represent does
+  not change. This matches the NGD result: GN normalises the spectrum scale,
+  Adam with a fixed step does not.
 
 ---
 
@@ -269,12 +279,11 @@ the baseline's failure boundary?".
    cd D:\ME2603FinalProject\me2605-helmholtz-training
    scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
    ```
-2. Submit **one** job for the NGD re-run and diagnostics:
-   - `SLAI_260010268-ngdfix` → `bash run_ngd_fix.sh` (~6 min)
-   - 4 diagnostics (n=2/4/8/16 at init) + NGD n=2 and three n=4 variants.
-   - The earlier sweep is done; `bash run_all.sh` would now skip every step.
-3. Paste the log; update `RESULTS.md` (the `--- metrics table ---` block is
-   printed at the end).
+2. Submit **one** job:
+   - `SLAI_260010268-ngdlong` → `bash run_ngd_long.sh` (~15 min)
+   - n=4 NGD 300 steps (the main open question) then n=2 NGD 100 steps.
+   - Resume-safe: a finished run is skipped on resubmission.
+3. Paste the log; update `RESULTS.md`.
 4. Write the report:
    - Introduction: high-frequency Helmholtz; spectral bias vs conditioning.
    - Method: DeepXDE baseline, Hammersley, sin/tanh, recipe, NGD.

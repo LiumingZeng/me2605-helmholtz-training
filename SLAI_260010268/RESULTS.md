@@ -8,6 +8,57 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-12 — NGD re-run with the correct sampler (NPU, atlas-14)
+
+Job `SLAI_260010268-ngdfix`, `bash run_ngd_fix.sh`, 17:14–17:20.
+Source log: `receipt-from-trainning-pool/ngdfix.txt`.
+
+The first NGD job used grid collocation points on Hammersley-trained
+checkpoints; this run follows the checkpoint's sampler. The line search now
+allows 20 halvings instead of 6.
+
+| run | start relL2 | end relL2 | loss | steps | time |
+|---|---|---|---|---|---|
+| n=2, recipe seed 2 | 1.780e-3 | **1.112e-3** | 3.95e-2 → 1.65e-2 | 30 | 57.9 s |
+| n=4, lr 1.0, damping 1e-3 | 1.000 | **0.788** | 8.59e4 → **1.37e4** | 30 | 57.8 s |
+| n=4, lr 1.0, damping 0.1 | 1.000 | 0.898 | 8.59e4 → 5.71e4 | 30 | 60.5 s |
+| n=4, fixed lr 1e-2 | 1.000 | 1.004 | 8.59e4 → 8.39e4 | 30 | 57.0 s |
+
+Findings:
+
+1. **The earlier "n=4 NGD is frozen" result was an artefact of the six-level
+   backtracking.** With 20 levels the same start moves off the zero solution:
+   loss falls 86% and relL2 1.000 → 0.788 in 30 steps. Accepted step sizes
+   start at 1/128 and grow to 0.25–0.5 as the quadratic model becomes accurate.
+2. A *smaller fixed* step (lr 1e-2) does worse than backtracking from 1.0,
+   because backtracking grows the step once the local model is trustworthy.
+3. NGD at n=4 is still far from a solution after 30 steps, but the loss is
+   accelerating downwards at the end (2.0e4 → 1.37e4 over the last 3 steps), so
+   a longer run is required before claiming either rescue or failure.
+
+## 2026-12-12 — tangent-space spectrum vs n (NPU)
+
+`--diagnose --no-load`, batch 400, same seed-0 initialisation for every n so
+only k0 and the sampled points differ.
+
+| n | k0 | residual rms | λ_max | ratio to previous | src reachable @1e-6 | @1e-8 |
+|---|---|---|---|---|---|---|
+| 2 | 12.57 | 71.7 | 9.99e4 | — | 0.0039 | 0.1086 |
+| 4 | 25.13 | 293.2 | 2.01e6 | 20.1× | 0.0125 | 0.1140 |
+| 8 | 50.27 | 1200.5 | 3.58e7 | 17.9× | 0.0048 | 0.1184 |
+| 16 | 100.53 | 5245.2 | 6.34e8 | 17.7× | 0.0048 | 0.1190 |
+
+- λ_max grows by a factor ≈ 17–20 per doubling of n, i.e. ≈ k0⁴ (kkᵀ carries
+  two factors of k0²). The tangent-space **scale** is the part that changes
+  with frequency.
+- The reachable fraction at 1e-8 is flat (0.109 → 0.119) across n, and at 1e-6
+  it is non-monotone. **Representational reachability does not explain the
+  n=2 vs n=4 boundary**; the four-order-of-magnitude stiffening of the
+  spectrum does.
+- This is consistent with the NGD result: Gauss–Newton normalises the spectrum
+  scale (damping is relative to mean diag(JJᵀ)), so it escapes the zero
+  solution at n=4 where Adam with a fixed step does not.
+
 ## 2026-12-12 — full Hammersley sweep, one job (NPU, atlas-14)
 
 Job `SLAI_260010268-sweep`, `bash run_all.sh`, 1 card (2 dies), 15:48–16:02.
