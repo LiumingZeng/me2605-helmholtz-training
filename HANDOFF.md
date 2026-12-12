@@ -190,6 +190,7 @@ Available scripts:
 
 | script | purpose |
 |---|---|
+| **`run_all.sh`** | **one submission for the whole remaining sweep**; resume-safe, per-step logs/timeouts, prints a metrics table |
 | `run_ham_baseline.sh` | n=2 Hammersley baseline, 3 seeds + tanh |
 | `run_ham_recipe.sh` | n=2 Hammersley recipe, 3 seeds |
 | `run_ham_n4.sh` | n=4 faithful baseline **+ A-type recipe** (2 runs) |
@@ -232,14 +233,16 @@ the baseline's failure boundary?".
    cd D:\ME2603FinalProject\me2605-helmholtz-training
    scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
    ```
-2. Submit in this order (none of these has been run yet as of 2026-12-12):
-   - `SLAI_260010268-ham-n4` → `bash run_ham_n4.sh` (faithful + recipe)
-   - `SLAI_260010268-ham-n8` → `bash run_ham_n8.sh` (faithful + stress)
-   - `SLAI_260010268-ham-ngd` → `bash run_ham_ngd.sh` (needs the n=2 recipe checkpoint)
-   - `SLAI_260010268-ham-ngd-n4` → `bash run_ham_ngd_n4.sh` (needs the n=4 checkpoint from ham-n4)
-   - `SLAI_260010268-ham-n16` → `bash run_ham_n16.sh`
-   - `SLAI_260010268-ham-n32` → `bash run_ham_n32.sh`
-3. Paste each log; update `RESULTS.md`.
+2. Submit **one** job (none of these runs existed as of 2026-12-12):
+   - `SLAI_260010268-sweep` → `bash run_all.sh`
+   - Order inside the job: n4 faithful → n4 recipe → n8 faithful → n8 stress
+     → n16 faithful → n16 stress → n32 faithful → n32 norm → NGD n=2 → NGD n=4.
+   - ~40 min total worst case. If the scheduler kills it, **resubmit the same
+     job**: every step with `runs/<dir>/metrics.json` is skipped, so it resumes.
+   - `FORCE=1 bash run_all.sh` re-runs everything; the per-tag scripts remain for
+     one-off reruns.
+3. Paste the combined log + the `--- metrics table ---` block; update `RESULTS.md`.
+   Per-step logs land in `logs/<stamp>_NN_<slug>.log`.
 4. Write the report:
    - Introduction: high-frequency Helmholtz; spectral bias vs conditioning.
    - Method: DeepXDE baseline, Hammersley, sin/tanh, recipe, NGD.
