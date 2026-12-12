@@ -99,10 +99,11 @@ not rescue the n=4 high-frequency failure.
 | 2 | 4*pi ~ 12.6 | 2 | 400 | sin works (1e-3) |
 | 4 | 8*pi ~ 25.1 | 4 | 1,600 | fails (1.0) |
 | 8 | 16*pi ~ 50.3 | 8 | 6,400 | fails (1.0) |
-| 16 | 32*pi ~ 100.5 | 16 | 25,600 | pending (`run_n16.sh`) |
-| 32 | 64*pi ~ 201 | 32 | 102,400 | pending (`run_n32.sh`) |
+| 16 | 32*pi ~ 100.5 | 16 | 25,600 | fails (1.0), 219.5 s |
+| 32 | 64*pi ~ 201 | 32 | 102,400 | fails (1.0), 439.5 s |
 
-The n=16 and n=32 runs use width 256, depth 4, residual normalization, and
-10 points per wavelength. They are stress tests to locate the failure
-boundary, not expected to train with the current recipe.
+Both n=16 and n=32 use width 256, depth 4, residual normalization, and
+10 points per wavelength. The loss stays flat at the normalized source-only
+value (~0.247 for n=16, ~0.248 for n=32), i.e. the network output remains
+zero. The failure boundary is between n=2 and n=4 under the current recipe.
 
