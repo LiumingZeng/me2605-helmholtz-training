@@ -3,6 +3,10 @@
 **Course:** ME2605 Training Neural Networks, Fall 2026  
 **Author:** Liuming Zeng
 
+> **Project status / handoff:** [HANDOFF.md](HANDOFF.md). Read this first when
+> resuming after a context compaction; it records the baseline definition,
+> valid/retracted results, file map, job workflow and next actions.
+
 ## Research question
 
 High-wavenumber Helmholtz problems are a standard stress test for physics-informed neural
