@@ -1,5 +1,46 @@
 # Results log
 
+> **Sampling correction (2026-12-12).** DeepXDE's `PDE` default sampler is
+> **Hammersley**, not a regular grid or pseudo-random points. The early
+> grid/random experiments below are sampling ablations, not the official
+> baseline. The official DeepXDE validation and the Hammersley 3-seed
+> baseline/recipe runs are the numbers to use for the report. The previous
+> "33.8% faster" claim was measured on the grid ablation and is retracted as
+> an official-baseline claim until the Hammersley NPU runs are in.
+
+## 2026-12-12 — official DeepXDE validation (local RTX 5070, numerical only)
+
+The official `Helmholtz_Dirichlet_2d.py` was run with the PyTorch backend,
+Hammersley sampling, `[2,150,150,150,1]`, sin activation, hard BC,
+5000 Adam steps, lr=1e-3.
+
+| n | official DeepXDE final relL2 | time |
+|---|---|---|
+| 2 | **1.15e-3** | 80.3 s |
+| 4 | **1.00** (loss 9.07e4 constant) | 54.5 s |
+
+Our PyTorch Hammersley port:
+
+| n | port final relL2 | time |
+|---|---|---|
+| 2 | 1.97e-3 | 52.2 s |
+| 4 | 1.00 | 47.6 s |
+
+The n=2 numbers agree within 2x, and the n=4 failure is reproduced by the
+official DeepXDE code. **The n>=4 collapse is not a port artifact.** These
+local times are for numerical validation only; efficiency comparisons must
+be done on the same NPU.
+
+## 2026-12-12 — Hammersley recipe pilot (local, single seed)
+
+| run | final relL2 | time to 1e-2 |
+|---|---|---|
+| n=2 baseline, lr=1e-3 | 1.97e-3 | 41.7 s |
+| n=2 recipe, lr=5e-3 + cosine | 1.88e-3 | 29.0 s |
+
+NPU 3-seed baseline/recipe runs are pending; only those will be used for the
+A-type claim.
+
 ## 2026-12-11 — first NPU baseline
 
 - Job: `SLAI_260010268-n2-sin` (host atlas-15, devices 8,9)
@@ -50,9 +91,11 @@ cosine decay. Same seeds.
 | 2 | 38.5 s | 19.3 s | 39.6 s | 23.7 s | 4.071e-3 | 1.021e-3 |
 | mean | **37.8 s** | **25.0 s** | **42.2 s** | **31.1 s** | **1.45e-2** | **1.68e-3** |
 
-- Time-to-1e-2 improves by **33.8%** on average (37.8 s -> 25.0 s).
-- Time-to-5.6e-3 improves by **10.9%, 28.3%, 40.2%** per seed; all three
-  seeds beat the baseline by at least 10%.
+- **These are grid-sampling ablation numbers, not the official DeepXDE
+  baseline.** The 33.8% / 10% claims are retracted as official-baseline
+  claims until the Hammersley NPU runs are complete.
+- Grid ablation: time-to-1e-2 improves by 33.8% on average (37.8 s -> 25.0 s).
+- Grid ablation: time-to-5.6e-3 improves by 10.9%, 28.3%, 40.2% per seed.
 - The baseline final error is unstable across seeds (seed 1 ends at 3.68e-2
   after crossing 1e-2); the recipe is consistently in the 1e-3 range.
 

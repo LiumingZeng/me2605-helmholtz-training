@@ -204,6 +204,57 @@ def grid_points(n: int, device: torch.device) -> torch.Tensor:
     return torch.stack([xx.reshape(-1), yy.reshape(-1)], dim=1)
 
 
+def random_points(
+    n_points: int, seed: int, device: torch.device
+) -> torch.Tensor:
+    """Uniform pseudo-random points in [0, 1]^2."""
+    g = torch.Generator(device="cpu").manual_seed(seed)
+    return torch.rand(n_points, 2, generator=g).to(device)
+
+
+def _van_der_corput(idx: np.ndarray, base: int = 2) -> np.ndarray:
+    """van der Corput sequence, matching skopt's implementation."""
+    idx = np.asarray(idx).astype(np.int64).flatten()
+    out = np.zeros(len(idx), dtype=float)
+    base_f = float(base)
+    active = np.ones(len(idx), dtype=bool)
+    while np.any(active):
+        out[active] += (idx[active] % base) / base_f
+        idx //= base
+        base_f *= base
+        active = idx > 0
+    return out
+
+
+def hammersley_points(
+    n_points: int, device: torch.device, skip: int = 1
+) -> torch.Tensor:
+    """2D Hammersley points exactly as DeepXDE's default sampler.
+
+    DeepXDE uses skopt.sampler.Hammersly() and then drops the first point:
+    x_i = van_der_corput(i, base=2), y_i = i / (n + 2), i = 1..n.
+    """
+    m = n_points + skip
+    idx = np.arange(1, n_points + 1)
+    x = _van_der_corput(idx, 2)
+    y = np.linspace(0.0, 1.0, m + 1)[:-1][1:]
+    pts = np.stack([x, y], axis=1)
+    return torch.tensor(pts, dtype=torch.float32, device=device)
+
+
+def uniform_boundary_points(
+    n_per_side: int, device: torch.device
+) -> torch.Tensor:
+    t = torch.linspace(0.0, 1.0, n_per_side, device=device)
+    zeros = torch.zeros_like(t)
+    ones = torch.ones_like(t)
+    bottom = torch.stack([t, zeros], dim=1)
+    top = torch.stack([t, ones], dim=1)
+    left = torch.stack([zeros, t], dim=1)
+    right = torch.stack([ones, t], dim=1)
+    return torch.cat([bottom, top, left, right], dim=0)
+
+
 def boundary_points(n_per_side: int, device: torch.device) -> torch.Tensor:
     t = torch.linspace(0.0, 1.0, n_per_side, device=device)
     zeros = torch.zeros_like(t)
@@ -303,6 +354,12 @@ def parse_args() -> argparse.Namespace:
         default=30,
         help="DeepXDE precision_test; test grid points per dimension per wavelength.",
     )
+    parser.add_argument(
+        "--sampling",
+        choices=["grid", "random", "hammersley"],
+        default="grid",
+        help="Collocation/test points: grid, pseudo-random, or DeepXDE Hammersley.",
+    )
     return parser.parse_args()
 
 
@@ -324,6 +381,10 @@ def main() -> None:
         suffix += "_init"
     if args.scheduler == "cosine":
         suffix += "_cos"
+    if args.sampling == "random":
+        suffix += "_rand"
+    elif args.sampling == "hammersley":
+        suffix += "_ham"
     out_dir = Path(
         args.out
         or f"runs/n{args.n}_{args.activation}_w{args.width}_d{args.depth}_seed{args.seed}{suffix}"
@@ -334,8 +395,23 @@ def main() -> None:
     n_train = args.train_per_wavelength * args.n
     n_test = args.test_per_wavelength * args.n
 
-    train_points = grid_points(n_train, device).requires_grad_(True)
-    test_points = grid_points(n_test, device)
+    if args.sampling == "hammersley":
+        domain_points = hammersley_points(n_train**2, device)
+        bc_points = uniform_boundary_points(n_train, device)
+        train_points = torch.cat([bc_points, domain_points], dim=0).requires_grad_(
+            True
+        )
+        test_points = torch.cat(
+            [bc_points, hammersley_points(n_test**2, device)], dim=0
+        )
+    elif args.sampling == "random":
+        train_points = random_points(
+            n_train**2, args.seed, device
+        ).requires_grad_(True)
+        test_points = random_points(n_test**2, args.seed + 1000, device)
+    else:
+        train_points = grid_points(n_train, device).requires_grad_(True)
+        test_points = grid_points(n_test, device)
     test_exact = exact_solution(test_points, k0)
     boundary = (
         boundary_points(max(10 * args.n, 80), device)
