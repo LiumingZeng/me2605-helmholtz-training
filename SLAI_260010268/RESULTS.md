@@ -8,6 +8,24 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-12 — frequency-map run definitions (not yet run on the NPU)
+
+The n=4/8/16/32 Hammersley sweep has been redefined so every row of the
+frequency map has a **faithful** run (width 150, depth 3, 5000 steps,
+lr 1e-3, no residual normalization):
+
+| script | faithful run | extra run |
+|---|---|---|
+| `run_ham_n4.sh` | n=4, lr 1e-3 | lr 5e-3 + cosine (A-type recipe) |
+| `run_ham_n8.sh` | n=8, lr 1e-3 | w256 d4, 10k steps, normalized residual |
+| `run_ham_n16.sh` | n=16, lr 1e-3 | w256 d4, 5000 steps, normalized residual |
+| `run_ham_n32.sh` | n=32, lr 1e-3 | w150 d3, normalized residual |
+
+`run_ham_ngd_n4.sh` applies the dual Gauss–Newton steps to the collapsed n=4
+checkpoint, to test whether the n=4 failure is optimizer conditioning.
+The earlier w256/d4 numbers for n=8/16/32 were run under a different
+configuration and are not comparable rows in the frequency map.
+
 ## 2026-12-12 — official DeepXDE validation (local RTX 5070, numerical only)
 
 The official `Helmholtz_Dirichlet_2d.py` was run with the PyTorch backend,

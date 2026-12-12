@@ -192,13 +192,20 @@ Available scripts:
 |---|---|
 | `run_ham_baseline.sh` | n=2 Hammersley baseline, 3 seeds + tanh |
 | `run_ham_recipe.sh` | n=2 Hammersley recipe, 3 seeds |
-| `run_ham_n4.sh` | n=4 Hammersley failure confirmation |
-| `run_ham_n8.sh` | n=8 Hammersley stress test |
-| `run_ham_n16.sh` | n=16 Hammersley stress test |
-| `run_ham_n32.sh` | n=32 Hammersley stress test |
-| `run_ham_ngd.sh` | NGD from Hammersley recipe seed 2 |
+| `run_ham_n4.sh` | n=4 faithful baseline **+ A-type recipe** (2 runs) |
+| `run_ham_n8.sh` | n=8 faithful baseline **+ w256/d4/10k stress** (2 runs) |
+| `run_ham_n16.sh` | n=16 faithful baseline + w256/d4 stress (2 runs) |
+| `run_ham_n32.sh` | n=32 faithful baseline + normalized residual (2 runs) |
+| `run_ham_ngd.sh` | NGD from n=2 Hammersley recipe seed 2 |
+| `run_ham_ngd_n4.sh` | NGD from the collapsed n=4 Hammersley checkpoint |
 | `run_train.sh` | generic: `bash run_train.sh --n ... --sampling hammersley ...` |
 | `setup_torch_npu.sh` | one-time torch_npu install (already done) |
+
+**Config rule for the frequency map:** every n must have a run with the
+*faithful* configuration (width 150, depth 3, 5000 steps, lr 1e-3, no residual
+normalization) so the n rows are comparable. The w256/d4/normalized runs are
+labelled stress tests and answer "is it capacity or loss scale?", not "where is
+the baseline's failure boundary?".
 
 ---
 
@@ -225,12 +232,13 @@ Available scripts:
    cd D:\ME2603FinalProject\me2605-helmholtz-training
    scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
    ```
-2. Submit in this order:
-   - `SLAI_260010268-ham-n4` → `bash run_ham_n4.sh`
-   - `SLAI_260010268-ham-n8` → `bash run_ham_n8.sh`
-   - `SLAI_260010268-ham-n16` → `bash run_ham_n16.sh` (optional)
-   - `SLAI_260010268-ham-n32` → `bash run_ham_n32.sh` (optional)
-   - `SLAI_260010268-ham-ngd` → `bash run_ham_ngd.sh`
+2. Submit in this order (none of these has been run yet as of 2026-12-12):
+   - `SLAI_260010268-ham-n4` → `bash run_ham_n4.sh` (faithful + recipe)
+   - `SLAI_260010268-ham-n8` → `bash run_ham_n8.sh` (faithful + stress)
+   - `SLAI_260010268-ham-ngd` → `bash run_ham_ngd.sh` (needs the n=2 recipe checkpoint)
+   - `SLAI_260010268-ham-ngd-n4` → `bash run_ham_ngd_n4.sh` (needs the n=4 checkpoint from ham-n4)
+   - `SLAI_260010268-ham-n16` → `bash run_ham_n16.sh`
+   - `SLAI_260010268-ham-n32` → `bash run_ham_n32.sh`
 3. Paste each log; update `RESULTS.md`.
 4. Write the report:
    - Introduction: high-frequency Helmholtz; spectral bias vs conditioning.
