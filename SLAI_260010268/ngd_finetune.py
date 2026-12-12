@@ -36,6 +36,8 @@ from train import (
     HardModel,
     exact_solution,
     grid_points,
+    hammersley_boundary_points,
+    hammersley_points,
     make_net,
     pde_residual,
     relative_l2,
@@ -60,6 +62,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--eval-every", type=int, default=1)
     parser.add_argument("--out", default=None)
+    parser.add_argument(
+        "--max-halvings",
+        type=int,
+        default=20,
+        help="Backtracking levels; the trial step starts at --lr and halves "
+        "each rejection, so the smallest trial is lr / 2**max_halvings.",
+    )
+    parser.add_argument(
+        "--diagnose",
+        action="store_true",
+        help="Do not optimise. Measure how much of the residual the network's "
+        "linearised (tangent) space can express, and save diagnosis.json.",
+    )
+    parser.add_argument(
+        "--no-load",
+        action="store_true",
+        help="Ignore the checkpoint weights and analyse a fresh initialisation "
+        "with the checkpoint's architecture. Used with --diagnose.",
+    )
     return parser.parse_args()
 
 
@@ -93,6 +114,7 @@ def build_model(ckpt_args: dict) -> tuple[torch.nn.Module, dict]:
         "normalize_residual": bool(ckpt_args.get("normalize_residual", False)),
         "train_per_wavelength": int(ckpt_args.get("train_per_wavelength", 10)),
         "test_per_wavelength": int(ckpt_args.get("test_per_wavelength", 30)),
+        "sampling": str(ckpt_args.get("sampling", "grid")),
     }
     return model, meta
 
@@ -105,6 +127,28 @@ def residual_vector(
     if meta["normalize_residual"]:
         r = r / (meta["k0"] ** 2)
     return r.reshape(-1)
+
+
+def jacobian_rows(r_graph: torch.Tensor, params: list[torch.Tensor]) -> torch.Tensor:
+    """Row-by-row Jacobian d r_i / d theta, shape (m, n_params)."""
+    rows: list[torch.Tensor] = []
+    for i in range(r_graph.shape[0]):
+        grads = torch.autograd.grad(
+            r_graph[i],
+            params,
+            retain_graph=True,
+            create_graph=False,
+            allow_unused=True,
+        )
+        rows.append(
+            torch.cat(
+                [
+                    (g.reshape(-1) if g is not None else torch.zeros_like(p).reshape(-1))
+                    for g, p in zip(grads, params)
+                ]
+            )
+        )
+    return torch.stack(rows, dim=0)
 
 
 def main() -> None:
@@ -121,22 +165,40 @@ def main() -> None:
     with open(metrics_path, encoding="utf-8") as f:
         metrics = json.load(f)
     ckpt_args = metrics["args"]
-    model, meta = build_model(ckpt_args)
 
+    # Seed and pick the device before building the net so that --no-load gives
+    # a deterministic initialisation.
     device, backend = select_device()
     seed_everything(args.seed, device)
+    model, meta = build_model(ckpt_args)
     model = model.to(device)
-    state = torch.load(ckpt_path, map_location=device)
-    model.load_state_dict(state)
+    if args.no_load:
+        print(f"[ngd] --no-load: fresh initialisation, seed {args.seed} ({backend})")
+    else:
+        state = torch.load(ckpt_path, map_location=device)
+        model.load_state_dict(state)
+        print(f"[ngd] checkpoint {ckpt_path} on {device} ({backend})")
     model.train()
-    print(f"[ngd] checkpoint {ckpt_path} on {device} ({backend})")
 
     n = meta["n"]
     k0 = meta["k0"]
     n_train = meta["train_per_wavelength"] * n
     n_test = meta["test_per_wavelength"] * n
-    train_points = grid_points(n_train, device).requires_grad_(True)
-    test_points = grid_points(n_test, device)
+    # Use the same sampler as the checkpoint, otherwise the NGD objective and
+    # the reported relL2 are measured on a different point set than training.
+    if meta["sampling"] == "hammersley":
+        bc_points = hammersley_boundary_points(4 * n_train, device)
+        train_points = torch.cat(
+            [bc_points, hammersley_points(n_train**2, device)], dim=0
+        )
+        test_points = torch.cat(
+            [bc_points, hammersley_points(n_test**2, device)], dim=0
+        )
+    else:
+        train_points = grid_points(n_train, device)
+        test_points = grid_points(n_test, device)
+    train_points = train_points.requires_grad_(True)
+    print(f"[ngd] sampling={meta['sampling']} train_points={train_points.shape[0]}")
     test_exact = exact_solution(test_points, k0)
 
     m = min(args.batch, train_points.shape[0])
@@ -154,6 +216,73 @@ def main() -> None:
     out_dir = Path(args.out or (ckpt_path.parent / f"ngd_lr{args.lr:g}_m{m}"))
     out_dir.mkdir(parents=True, exist_ok=True)
     history: list[dict] = []
+
+    if args.diagnose:
+        # How much of the residual lies in the range of J?  The Gauss-Newton
+        # step can only remove that part; the rest is invisible to the
+        # network's linearised tangent space (the spectral-bias signature).
+        with torch.enable_grad():
+            r_graph = residual_vector(model, train_points, meta)
+            r = r_graph.detach()
+            J = jacobian_rows(r_graph, params)
+        with torch.no_grad():
+            rel_now = relative_l2(model(test_points), test_exact)
+        G = J @ J.T
+        G = (0.5 * (G + G.T)).double().cpu()
+        evals, evecs = torch.linalg.eigh(G)
+        evals = evals.clamp_min(0.0)
+        v = evecs.T @ r.double().cpu()
+        energy = float((v**2).sum())
+        # The failure mode is "the source is unreachable", so project the
+        # source itself (the residual at u = 0) onto range(J) as well.
+        src = (
+            k0**2
+            * torch.sin(k0 * train_points[:, 0:1])
+            * torch.sin(k0 * train_points[:, 1:2])
+        ).reshape(-1).detach()
+        if meta["normalize_residual"]:
+            src = src / (k0**2)
+        vf = evecs.T @ src.double().cpu()
+        src_energy = float((vf**2).sum())
+        lam_max = float(evals[-1])
+        lam_min = float(evals[0])
+        reach = {}
+        src_reach = {}
+        for tol in (1e-12, 1e-10, 1e-8, 1e-6, 1e-4):
+            keep = evals > tol * lam_max
+            reach[f"{tol:g}"] = (
+                float((v[keep] ** 2).sum()) / energy if energy else 0.0
+            )
+            src_reach[f"{tol:g}"] = (
+                float((vf[keep] ** 2).sum()) / src_energy if src_energy else 0.0
+            )
+        diag = {
+            "checkpoint": str(ckpt_path),
+            "no_load": bool(args.no_load),
+            "n": n,
+            "k0": k0,
+            "sampling": meta["sampling"],
+            "m": m,
+            "n_params": n_params,
+            "residual_energy": energy,
+            "residual_rms": float(r.pow(2).mean().sqrt()),
+            "source_energy": src_energy,
+            "rel_l2": rel_now,
+            "lambda_max": lam_max,
+            "lambda_min": lam_min,
+            "top_eigenvalues": [float(x) for x in evals.flip(0)[:8]],
+            "reachable_fraction": reach,
+            "reachable_rms_ratio": {
+                k: math.sqrt(max(x, 0.0)) for k, x in reach.items()
+            },
+            "source_reachable_fraction": src_reach,
+            "env": {"device": str(device), "backend": backend},
+        }
+        with open(out_dir / "diagnosis.json", "w", encoding="utf-8") as f:
+            json.dump(diag, f, indent=2)
+        print("[diagnose] " + json.dumps(diag, indent=2))
+        print(f"[diagnose] written to {out_dir.resolve()}")
+        return
 
     def evaluate() -> tuple[float, float]:
         with torch.no_grad():
@@ -173,23 +302,7 @@ def main() -> None:
         r_loss = torch.mean(r**2)
 
         # Row-by-row Jacobian.  retain_graph is needed for all rows.
-        rows: list[torch.Tensor] = []
-        for i in range(m):
-            grads = torch.autograd.grad(
-                r_graph[i],
-                params,
-                retain_graph=True,
-                create_graph=False,
-                allow_unused=True,
-            )
-            flat = torch.cat(
-                [
-                    (g.reshape(-1) if g is not None else torch.zeros_like(p).reshape(-1))
-                    for g, p in zip(grads, params)
-                ]
-            )
-            rows.append(flat)
-        J = torch.stack(rows, dim=0)  # (m, n_params)
+        J = jacobian_rows(r_graph, params)  # (m, n_params)
 
         A = J @ J.T
         diag_mean = torch.diagonal(A).mean().clamp_min(1e-12)
@@ -207,7 +320,7 @@ def main() -> None:
         old_loss = float(r_loss)
         accepted = False
         trial_lr = args.lr
-        for _ in range(6):
+        for _ in range(args.max_halvings):
             with torch.no_grad():
                 offset = 0
                 for p in params:

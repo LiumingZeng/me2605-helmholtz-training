@@ -125,34 +125,59 @@ Official wrapper: `D:\ME2603FinalProject\deepxde_validation\official_deepxde_hel
   - `runs/n2_sin_ham_lr1e-3_seed{0,1,2}`
   - `runs/n2_sin_ham_cos_seed{0,1,2}`
 
-### 4.2 Frequency map
+### 4.2 Frequency map — COMPLETE (2026-12-12 sweep)
 
-| n | k0 | wavelengths | points | status |
+Faithful configuration everywhere (w150, d3, 5000 steps, lr 1e-3, Hammersley):
+
+| n | k0 | points | relL2 | total |
 |---|---|---|---|---|
-| 2 | 4π ≈ 12.6 | 2 | 400 | ✅ sin works (Hammersley: 4.40e-3) |
-| 4 | 8π ≈ 25.1 | 4 | 1,600 | ❌ official DeepXDE = 1.00 |
-| 4 | 8π ≈ 25.1 | 4 | 1,600 | grid ablation = 1.00 |
-| 8 | 16π ≈ 50.3 | 8 | 6,400 | grid ablation = 1.00 |
-| 16 | 32π ≈ 100.5 | 16 | 25,600 | grid ablation = 1.00 |
-| 32 | 64π ≈ 201 | 32 | 102,400 | grid ablation = 1.00 |
+| 2 | 4π ≈ 12.6 | 400 | **4.40e-3** | 44.0 s to 1e-2 |
+| 4 | 8π ≈ 25.1 | 1,600 | **1.000** | 55.5 s |
+| 8 | 16π ≈ 50.3 | 6,400 | **1.000** | 60.5 s |
+| 16 | 32π ≈ 100.5 | 25,600 | **1.000** | 67.7 s |
+| 32 | 64π ≈ 201.1 | 102,400 | **1.000** | 221.3 s |
 
-**Hammersley NPU runs for n=4/8/16/32 are pending** (scripts `run_ham_n4.sh`,
-`run_ham_n8.sh`, `run_ham_n16.sh`, `run_ham_n32.sh`). Do not present the grid
-n=4/8/16/32 numbers as the official baseline; they are sampling ablations.
+`relL2 = 1.000` is the zero function: the loss is pinned at mean(f²) = k0⁴/4
+(n=16: 2.491e7 for all 5000 steps), so the network never leaves u ≡ 0.
+n≥4 also survives w256/d4/10k, residual normalization, and the lr 5e-3 +
+cosine recipe — none of them moves the error. Full table and caveats in
+`RESULTS.md`.
 
 ### 4.3 Natural gradient (NGD)
 
 Implementation: `ngd_finetune.py`, dual Gauss–Newton
 `Δθ = Jᵀ(JJᵀ + λI)⁻¹r`, row-by-row Jacobian, backtracking line search.
 
+**Fixed 2026-12-12:** the script used to hard-code `grid_points` for its
+collocation and test sets, so Hammersley-trained checkpoints were fine-tuned
+and scored on a grid. It now follows `metrics.json["args"]["sampling"]`.
+`--max-halvings`, `--diagnose` and `--no-load` were added.
+
+First (invalid) run — grid points, 6 backtracking levels:
+
 | case | start | result |
 |---|---|---|
-| local n=2 `curr_n2` (grid) | 5.94e-2 | **4.77e-3** in 20 steps |
-| local n=4 `curr_n4` (grid) | 0.66 | 0.66–0.72; not rescued |
-| NPU n=2 recipe seed2 (grid) | 1.021e-3 | **6.671e-4** in 30 steps |
+| n=2 recipe seed2 | 1.515e-3 | **1.149e-3** in 30 steps, 65.3 s, lr=1.0 accepted |
+| n=4 faithful seed0 | 1.000 | 1.000, loss 9.656e4 flat, **lr=0** every step |
 
-These are **grid-checkpoint** results. The faithful Hammersley NGD run is
-pending: `run_ham_ngd.sh` starts from `runs/n2_sin_ham_cos_seed2/model.pt`.
+`run_ngd_fix.sh` repeats both with the correct sampler and 20 halvings, and
+adds two n=4 variants (lr 1e-2, damping 0.1). **Those results are pending.**
+
+### 4.4 Tangent-space diagnostic (local CPU)
+
+`--diagnose --no-load` uses the same seed-0 initialisation for every n, so only
+k0 and the point set differ, then projects f onto the eigenspace of JJᵀ:
+
+| n | residual rms | λ_max | source reachable @1e-6 | @1e-8 |
+|---|---|---|---|---|
+| 2 | 71.7 | 9.99e4 | 0.39% | 16.5% |
+| 4 | 293 | 2.01e6 | 1.25% | 17.2% |
+
+- **Ruled out:** "the tangent space cannot represent the source" — at n=4 the
+  reachable fraction is larger, not smaller.
+- λ_max scales ≈ k0⁴, so a GN step scales like k0⁻⁴: the step size valid at
+  n=2 is ~16× too large at n=4. This explains the lr=0 stall and motivates
+  the lr 1e-2 variant in `run_ngd_fix.sh`.
 
 ---
 
@@ -163,11 +188,21 @@ pending: `run_ham_ngd.sh` starts from `runs/n2_sin_ham_cos_seed2/model.pt`.
 - Implementation audit: exact points/init/loss/10-step.
 - Hammersley NPU A-type table (30.0% average, all seeds ≥10%).
 - tanh/n=2 failure under Hammersley.
+- Complete faithful frequency map: n=2 works, n=4/8/16/32 = 1.000, invariant
+  to capacity, steps, residual normalization and the lr recipe.
+- Tangent-space diagnostic: source reachability is *not* the bottleneck;
+  λ_max ≈ k0⁴ explains the NGD step-size stall.
 
 **Retracted / do not use as baseline:**
 - The old grid `33.8%` / `10%` claims.
-- Grid n=4/8/16/32 frequency numbers as official baseline (they are ablations).
-- NGD grid numbers as faithful-baseline NGD (they are pilots).
+- All grid n=4/8/16/32 numbers as the baseline frequency map (ablations only).
+- The first NGD job's numbers as "faithful NGD": it used grid collocation and
+  test points on Hammersley checkpoints. The n=2 improvement is being re-run;
+  the n=4 lr=0 outcome is being re-run with a deeper line search.
+
+**Ruled out as the mechanism:**
+- "The network's tangent space cannot represent the high-frequency source."
+  At n=4, 1.25% of ||f||² is reachable at 1e-6 versus 0.39% at n=2.
 
 **Do not compare local RTX 5070 timings with NPU timings.** Efficiency claims
 must be same-hardware, same-code.
@@ -199,6 +234,7 @@ Available scripts:
 | `run_ham_n32.sh` | n=32 faithful baseline + normalized residual (2 runs) |
 | `run_ham_ngd.sh` | NGD from n=2 Hammersley recipe seed 2 |
 | `run_ham_ngd_n4.sh` | NGD from the collapsed n=4 Hammersley checkpoint |
+| `run_ngd_fix.sh` | NGD re-run with the correct sampler + tangent-space diagnostics |
 | `run_train.sh` | generic: `bash run_train.sh --n ... --sampling hammersley ...` |
 | `setup_torch_npu.sh` | one-time torch_npu install (already done) |
 
@@ -233,16 +269,12 @@ the baseline's failure boundary?".
    cd D:\ME2603FinalProject\me2605-helmholtz-training
    scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
    ```
-2. Submit **one** job (none of these runs existed as of 2026-12-12):
-   - `SLAI_260010268-sweep` → `bash run_all.sh`
-   - Order inside the job: n4 faithful → n4 recipe → n8 faithful → n8 stress
-     → n16 faithful → n16 stress → n32 faithful → n32 norm → NGD n=2 → NGD n=4.
-   - ~40 min total worst case. If the scheduler kills it, **resubmit the same
-     job**: every step with `runs/<dir>/metrics.json` is skipped, so it resumes.
-   - `FORCE=1 bash run_all.sh` re-runs everything; the per-tag scripts remain for
-     one-off reruns.
-3. Paste the combined log + the `--- metrics table ---` block; update `RESULTS.md`.
-   Per-step logs land in `logs/<stamp>_NN_<slug>.log`.
+2. Submit **one** job for the NGD re-run and diagnostics:
+   - `SLAI_260010268-ngdfix` → `bash run_ngd_fix.sh` (~6 min)
+   - 4 diagnostics (n=2/4/8/16 at init) + NGD n=2 and three n=4 variants.
+   - The earlier sweep is done; `bash run_all.sh` would now skip every step.
+3. Paste the log; update `RESULTS.md` (the `--- metrics table ---` block is
+   printed at the end).
 4. Write the report:
    - Introduction: high-frequency Helmholtz; spectral bias vs conditioning.
    - Method: DeepXDE baseline, Hammersley, sin/tanh, recipe, NGD.

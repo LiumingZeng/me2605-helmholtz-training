@@ -8,6 +8,78 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-12 — full Hammersley sweep, one job (NPU, atlas-14)
+
+Job `SLAI_260010268-sweep`, `bash run_all.sh`, 1 card (2 dies), 15:48–16:02.
+All ten steps exited 0. Source log: `receipt-from-trainning-pool/sweep.txt`.
+
+### Frequency map — faithful configuration
+
+Width 150, depth 3, 5000 Adam steps, lr 1e-3, hard BC, Hammersley sampling.
+The n=2 row is the 3-seed baseline mean from the earlier job.
+
+| n | k0 | domain points | relL2 | total |
+|---|---|---|---|---|
+| 2 | 4π ≈ 12.6 | 400 | **4.40e-3** | 44.0 s to 1e-2 |
+| 4 | 8π ≈ 25.1 | 1,600 | **1.000** | 55.5 s |
+| 8 | 16π ≈ 50.3 | 6,400 | **1.000** | 60.5 s |
+| 16 | 32π ≈ 100.5 | 25,600 | **1.000** | 67.7 s |
+| 32 | 64π ≈ 201.1 | 102,400 | **1.000** | 221.3 s |
+
+`relL2 = 1.000` means the prediction is the zero function: the reported loss
+equals mean(f²) = k0⁴/4 to three digits at every evaluation (n=16 faithful:
+2.491e7 constant for all 5000 steps), so the network never leaves u ≡ 0.
+
+### Failure is invariant to the interventions tried
+
+| run | configuration | relL2 |
+|---|---|---|
+| n=4 + recipe | lr 5e-3 + cosine decay | 1.000 |
+| n=8 stress | w256, d4, 10k steps, normalized residual | 1.000 |
+| n=16 stress | w256, d4, 5000 steps, normalized residual | 1.000 |
+| n=32 normalized | w150, d3, residual / k0² | 1.000 |
+
+Capacity (2.9× params), 2× steps, residual normalization and the A-type lr
+recipe all fail. The failure boundary sits between n=2 and n=4 and is not a
+tuning problem under any of these knobs.
+
+### Natural gradient
+
+| run | start relL2 | end relL2 | loss | steps | time | lr |
+|---|---|---|---|---|---|---|
+| n=2, from recipe seed 2 | 1.515e-3 | **1.149e-3** | 3.98e-2 → 1.54e-2 | 30 | 65.3 s | 1.0 accepted every step |
+| n=4, from faithful baseline | 1.000 | 1.000 | 9.656e4 flat | 30 | 60.8 s | **0** at every step |
+
+The n=4 run never moved a parameter: all six backtracking levels (lr down to
+1/32) were rejected. **Caveat — this run is not valid as stated:** it was
+executed before a bug fix, and `ngd_finetune.py` hard-coded `grid_points` for
+its collocation and test sets, so a model trained on Hammersley was fine-tuned
+and evaluated on a grid. The run is being repeated with the checkpoint's own
+sampler and 20 backtracking levels.
+
+### Tangent-space diagnostic (local CPU, not an efficiency measurement)
+
+`ngd_finetune.py --diagnose --no-load` builds the checkpoint's architecture
+with the same seed 0 initialisation for every n, so the parameters are
+identical and only k0 and the point set differ. It projects the source
+f = k0² sin(k0 x) sin(k0 y) onto the eigenspace of J Jᵀ.
+
+| n | residual rms | λ_max | source reachable @1e-6 | @1e-8 |
+|---|---|---|---|---|
+| 2 | 71.7 | 9.99e4 | 0.39% | 16.5% |
+| 4 | 293 | 2.01e6 | 1.25% | 17.2% |
+
+Two conclusions:
+
+1. **Ruled out:** "the network's tangent space cannot represent the source" is
+   *not* the mechanism. At n=4 the reachable fraction is, if anything, larger
+   than at n=2.
+2. λ_max grows by ≈20× when k0 doubles, consistent with the k0⁴ scaling of
+   J Jᵀ (the residual operator carries two factors of k0²). A Gauss–Newton step
+   Δ = Jᵀ(J Jᵀ + λI)⁻¹r therefore scales like k0⁻⁴, so a step size that is
+   correct at n=2 is roughly 16× too large at n=4 — which is exactly why the
+   six-level backtracking (down to 1/32) exhausted without accepting a step.
+
 ## 2026-12-12 — frequency-map run definitions (not yet run on the NPU)
 
 The n=4/8/16/32 Hammersley sweep has been redefined so every row of the
