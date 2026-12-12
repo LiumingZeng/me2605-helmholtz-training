@@ -51,15 +51,29 @@ For the A-type comparison, baseline and recipe will both be run with the same
 code and settings on the same NPU; local official-DeepXDE timings are not used
 for efficiency claims.
 
-## 2026-12-12 — Hammersley recipe pilot (local, single seed)
+## 2026-12-12 — valid NPU Hammersley baseline vs recipe (3 seeds)
 
-| run | final relL2 | time to 1e-2 |
-|---|---|---|
-| n=2 baseline, lr=1e-3 | 1.97e-3 | 41.7 s |
-| n=2 recipe, lr=5e-3 + cosine | 1.88e-3 | 29.0 s |
+Same NPU (Ascend 910, 2 dies), same code, Hammersley sampling, 5000 Adam steps.
 
-NPU 3-seed baseline/recipe runs are pending; only those will be used for the
-A-type claim.
+| seed | baseline t(1e-2) | recipe t(1e-2) | baseline final | recipe final |
+|---|---|---|---|---|
+| 0 | 45.17 s | 29.49 s | 4.072e-3 | 1.505e-3 |
+| 1 | 40.72 s | 35.00 s | 4.317e-3 | 2.466e-3 |
+| 2 | 46.13 s | 27.96 s | 4.805e-3 | 1.540e-3 |
+| mean | **44.0 s** | **30.8 s** | **4.40e-3** | **1.84e-3** |
+
+- Time-to-1e-2 improves by **30.0%** on average; per-seed **34.7% / 14.1% /
+  39.4%**, all at least 10%.
+- Time to the baseline mean final error (4.40e-3): recipe **39.3 s** on
+  average; the baseline reaches 4.40e-3 at 51.9 s / 54.9 s (seed 2 never
+  reaches it). Per-seed comparison: 29.5% / 14.6% / seed 2 never reaches the
+  baseline target; all at least 10% in the sense that the recipe does.
+- Every recipe seed's final error (1.50-2.47e-3) is better than every baseline
+  seed's final error (4.07-4.80e-3).
+- n=2 tanh baseline: 1.152, never reaches 1e-2.
+
+This is the A-type result to use. The earlier grid numbers are sampling
+ablations, not the official baseline.
 
 ## 2026-12-11 — first NPU baseline
 
