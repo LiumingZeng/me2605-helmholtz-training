@@ -284,11 +284,15 @@ the baseline's failure boundary?".
    cd D:\ME2603FinalProject\me2605-helmholtz-training
    scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
    ```
-2. Submit **one** job:
-   - `SLAI_260010268-ngdfull` → `bash run_ngd_full.sh` (~10 min)
-   - n=4 Gauss–Newton with all 1,760 collocation points, 30 steps.
-   - Decides whether the n≥4 failure is optimization or representation.
-3. Paste the log; update `RESULTS.md`, then start the report.
+2. Submit **one** job: `SLAI_260010268-final` → `bash run_final.sh` (~9 min)
+   - `diag_sin_n2`, `diag_tanh_n2` — RQ1: same seed-0 init, sin vs tanh
+     tangent-space spectrum and source reachability.
+   - `n2_tanh_ff` — RQ1: do Fourier features rescue tanh at n=2?
+   - `n4_ppw20` — RQ2: 20 points per wavelength rules out sampling density.
+   - `n4_ff`, `n4_warm_n2` — RQ3: Fourier features / warm start from n=2.
+   - `n4_seed1` — second seed at n=4.
+   - Resume-safe; each step skipped when its marker file exists.
+3. Paste the log; update `RESULTS.md`, then write the report.
 4. Write the report:
    - Introduction: high-frequency Helmholtz; spectral bias vs conditioning.
    - Method: DeepXDE baseline, Hammersley, sin/tanh, recipe, NGD.
