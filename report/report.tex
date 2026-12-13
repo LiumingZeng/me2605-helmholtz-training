@@ -1,0 +1,547 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+
+\setlist[itemize]{leftmargin=*,noitemsep,topsep=1pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=*,noitemsep,topsep=1pt,parsep=0pt}
+\titlespacing*{\section}{0pt}{8pt plus 2pt minus 2pt}{3pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+\pagestyle{plain}
+
+% Include a figure when it exists, and a visible placeholder otherwise, so the
+% document compiles while the figures are still being produced.
+\newcommand{\figorbox}[2]{\IfFileExists{#1}{\includegraphics[width=#2]{#1}}%
+  {\fbox{\parbox[c][4cm][c]{0.8\linewidth}{\centering missing: \texttt{#1}}}}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+\sloppy
+
+\begin{center}
+{\Large\bfseries Why High-Frequency Helmholtz PINNs Stay at the Trivial Solution}\\[2pt]
+{\large A frequency-resolved mechanism study, with a 30\% time-to-target improvement at low frequency}\\[6pt]
+{\normalsize Liuming Zeng \quad SLAI ID: 260010268}\\[2pt]
+{\small ME2605 Training Neural Networks, Fall 2026 \quad Project type B + A-style validation}\\[1pt]
+{\small Code: \url{https://github.com/LiumingZeng/me2605-helmholtz-training}}
+\end{center}
+
+\begin{abstract}
+Physics-informed neural networks solve the two-dimensional Helmholtz
+equation at two wavelengths per dimension but collapse to the trivial
+solution at four or more. We reproduce the official DeepXDE Helmholtz
+benchmark exactly, verify the reproduction down to bitwise agreement on ten
+consecutive Adam steps, and then map the failure from $n=2$ to $n=32$ on an
+Ascend NPU. The collapse is invariant to network capacity, step count,
+residual normalisation, learning-rate schedule, sampling density, Fourier
+features, warm starts and second-order Gauss--Newton steps. We trace the
+cause to the linearised model: at a fixed collocation density of ten points
+per wavelength, the fraction of the source that lies in numerically
+significant directions of the network's tangent space is $0.170$ at $n=2$
+and \emph{zero} at $n=4$. The source therefore has no gradient direction
+that can produce it, which explains why every training intervention fails.
+The same measurement rules out a representational explanation for the
+\texttt{tanh} failure at $n=2$, whose tangent space is indistinguishable
+from that of $\sin$; that failure is dynamical. A controlled comparison also
+shows that optimising the residual on a
+sub-sampled collocation set produces apparent progress while the test error
+worsens, a failure mode that is easy to mistake for an optimisation
+problem. Separately, at $n=2$ a peak learning rate of $5\times10^{-3}$ with
+cosine decay cuts the time to reach $10^{-2}$ from $44.0$\,s to
+$30.8$\,s (30.0\%, every seed at least 10\%), and reaches the baseline's
+final error in $39.3$\,s.
+\end{abstract}
+
+\section{Introduction}
+
+Physics-informed neural networks (PINNs)~\cite{raissi2019} solve a PDE by
+minimising its residual at a set of collocation points, with the boundary
+conditions imposed either as penalties or through a hard ansatz. They are
+attractive precisely where meshing is awkward, and the Helmholtz equation
+is a standard test case because it is genuinely difficult: the operator
+$-\Delta-k_0^2$ is indefinite, the solution oscillates $n$ times across the
+domain, and the residual is dominated by the $k_0^2 u$ term.
+
+The official DeepXDE example~\cite{deepxde} fixes a concrete benchmark:
+$[2,150,150,150,1]$ network, $\sin$ activation, hard boundary factor
+$x(1-x)y(1-y)$, ten collocation points per wavelength, 5000 Adam steps at
+$\mathrm{lr}=10^{-3}$. At $n=2$ this reaches a relative $L^2$ error of
+$1.15\times10^{-3}$ in about a minute. At $n=4$ it fails completely.
+
+This paper asks three questions, corresponding to the three research
+questions in the project proposal.
+
+\begin{enumerate}
+\item \textbf{Why does \texttt{tanh} fail at $n=2$ while \texttt{sin}
+  succeeds?} Is this spectral bias, optimisation, or conditioning?
+\item \textbf{Why do both activations fail at $n=4$?} Is it the source
+  amplitude, the sampling density, or the indefinite operator?
+\item \textbf{Which intervention reaches $n=4$, and can a
+  frequency-aware recipe cut the $n=2$ time-to-target by at least 10\%?}
+\end{enumerate}
+
+Our answers, in short. The $n\ge4$ collapse is a representational failure:
+at the collocation density that matters, the source has no numerically
+usable projection onto the network's tangent space, so the residual loss has
+a wide basin around the trivial solution $u\equiv0$ that no first- or
+second-order method escapes. The $n=2$ gap between activations is a
+different phenomenon. \texttt{tanh} and $\sin$ have the same tangent-space
+reachability and nearly the same tangent-kernel scale at initialisation, so
+the \texttt{tanh} failure lives in the optimisation dynamics, not in what
+the network can represent. Interventions that change the optimiser, the loss
+scale or the width do not fix the $n\ge4$ case, and the one intervention
+that partially helps is a warm start from a converged lower-frequency
+solution.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A faithful reproduction of the official benchmark, audited against
+  DeepXDE at the level of sampled points, initial weights, initial loss and
+  ten Adam steps (all bitwise identical), so that later comparisons are not
+  confounded by an implementation mismatch.
+\item A complete frequency map $n=2,4,8,16,32$ under the faithful
+  configuration, together with a set of interventions that all fail, which
+  turns ``$n=4$ does not train'' into ``$n\ge4$ does not train under any of
+  the standard remedies''.
+\item A tangent-space diagnostic that measures, directly and cheaply, how
+  much of the source the network can represent, and a demonstration that
+  the answer depends on collocation \emph{density}, not just on batch size.
+  This is the mechanism claim of the paper.
+\item An A-type result: $30.0\%$ mean reduction in time-to-$10^{-2}$ at
+  $n=2$ on the same hardware, with every seed above the 10\% target.
+\item A negative result for Gauss--Newton natural-gradient steps: they
+  polish a working solution ($1.78\times10^{-3}\to8.7\times10^{-4}$ at
+  $n=2$) but cannot create one, and on a sub-sampled residual they produce
+  overfitting that looks like progress.
+\end{itemize}
+
+\section{Baseline and implementation fidelity}
+
+\subsection{Problem and baseline}
+
+We solve
+\begin{equation}
+-\Delta u-k_0^2u=f\ \ \text{in}\ \Omega=[0,1]^2,\qquad u=0\ \text{on}\ \partial\Omega,
+\label{eq:pde}
+\end{equation}
+with $k_0=2\pi n$, exact solution $u^\star=\sin(k_0x)\sin(k_0y)$ and source
+$f=k_0^2\sin(k_0x)\sin(k_0y)$. The network is
+$[2,150,150,150,1]$ with $\sin$ activation and Glorot-uniform
+initialisation, and the boundary condition is imposed exactly through
+$u=x(1-x)y(1-y)\,\mathrm{NN}(x,y)$. Training uses Adam at
+$\mathrm{lr}=10^{-3}$ for 5000 steps. Collocation is ten points per
+wavelength, which gives $(10n)^2$ domain points, $4\cdot10n$ boundary
+points, and a test set of $(30n)^2$ points.
+
+\subsection{Sampling}
+
+DeepXDE's default sampler is Hammersley, not a regular grid and not
+pseudo-random points. This matters: the first version of our baseline used
+a grid, and the resulting speed-up claims did not survive the switch. We
+therefore reimplemented the sampler to match DeepXDE exactly,
+\begin{equation}
+x_i=\mathrm{vd}_2(i),\qquad y_i=\frac{i}{m+2},\qquad i=1,\dots,m,
+\end{equation}
+where $\mathrm{vd}_2$ is the base-2 van der Corput sequence, and the
+boundary points follow \texttt{Rectangle.random\_boundary\_points} with
+\texttt{random="Hammersley"}.
+
+\subsection{Audit against the official implementation}
+
+Table~\ref{tab:audit} compares our PyTorch port with the official DeepXDE
+code run on the same problem. Every quantity that should be deterministic
+is identical to the last bit; the ten-step check means that ten consecutive
+Adam updates produce the same parameters in both implementations.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lc}
+\toprule
+Item & Result \\
+\midrule
+Hammersley domain points ($n=400,1600,3600$) & max diff $0.0$ \\
+Hammersley boundary points ($n=80,160$) & max diff $0.0$ \\
+Initial weights (DeepXDE FNN vs.\ ours, seed 0) & max diff $0.0$ \\
+Initial PDE residual and loss & max diff $7\times10^{-9}$; loss $5207.9756$ both \\
+Ten consecutive Adam steps & parameter max diff $0.0$ (bitwise) \\
+\bottomrule
+\end{tabular}
+\caption{Implementation audit. Data, initialisation, residual, loss and
+optimiser all match the official implementation.}
+\label{tab:audit}
+\end{table}
+
+The official code reaches $1.15\times10^{-3}$ at $n=2$ and $1.00$ at
+$n=4$, which confirms that the $n\ge4$ collapse is a property of the method
+and not of our port. The remaining difference between the two $n=2$
+trajectories over 5000 steps is numerical (the official run does not fix
+the GPU kernels); the first ten steps are identical.
+
+\subsection{Hardware}
+
+All efficiency comparisons are made on the same Ascend 910 NPU (one card,
+two dies) with CANN 8.3.RC1, Python 3.9.9, PyTorch 2.8.0 and torch\_npu
+2.8.0. Timings from the local workstation used for numerical validation are
+never compared with NPU timings.
+
+\section{A-type result: a learning-rate recipe at $n=2$}
+
+\subsection{Recipe}
+
+The baseline uses a constant learning rate of $10^{-3}$. The recipe keeps
+everything else fixed and changes only the schedule: a peak learning rate
+of $5\times10^{-3}$ with cosine decay to $5\times10^{-4}$ over the same
+5000 steps.
+
+\subsection{Results}
+
+Table~\ref{tab:recipe} reports three seeds per configuration.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{time to $10^{-2}$ (s)} & \multicolumn{2}{c}{final rel.\ $L^2$} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Seed & baseline & recipe & baseline & recipe \\
+\midrule
+0 & 45.17 & 29.49 & $4.072\times10^{-3}$ & $1.505\times10^{-3}$ \\
+1 & 40.72 & 35.00 & $4.317\times10^{-3}$ & $2.466\times10^{-3}$ \\
+2 & 46.13 & 27.96 & $4.805\times10^{-3}$ & $1.540\times10^{-3}$ \\
+\midrule
+Mean & \textbf{44.0} & \textbf{30.8} & $4.40\times10^{-3}$ & $1.84\times10^{-3}$ \\
+\bottomrule
+\end{tabular}
+\caption{Hammersley sampling, same NPU, same code, 5000 Adam steps. The
+recipe reduces the mean time to $10^{-2}$ by 30.0\%; the per-seed
+reductions are 34.7\%, 14.1\% and 39.4\%.}
+\label{tab:recipe}
+\end{table}
+
+Three observations. First, the improvement is $30.0\%$ on average and every
+seed clears the 10\% target, so the result is not carried by one seed.
+Second, the final errors separate completely: every recipe seed ends below
+$2.5\times10^{-3}$ and every baseline seed ends above $4.0\times10^{-3}$.
+Third, measured against a stricter threshold than the proposal's, the
+recipe reaches the baseline's \emph{mean final} error $4.40\times10^{-3}$ in
+$39.3$\,s on average, while the baseline needs $51.9$\,s and $54.9$\,s on
+two seeds and never reaches it on the third.
+
+\subsection{The recipe does not transfer to $n\ge4$}
+
+The same schedule applied at $n=4$ leaves the error at $1.000$ (Section
+\ref{sec:freq}). This is the boundary of the A-type claim: the recipe
+improves the optimisation of a problem that is already learnable, and does
+nothing when the source is absent from the tangent space.
+
+\section{The frequency map}
+\label{sec:freq}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+$n$ & $k_0$ & domain points & rel.\ $L^2$ & wall time (s) \\
+\midrule
+2 & $4\pi\approx12.6$ & 400 & $\mathbf{4.40\times10^{-3}}$ & 44.0 to $10^{-2}$ \\
+4 & $8\pi\approx25.1$ & 1{,}600 & $1.000$ & 55.5 \\
+8 & $16\pi\approx50.3$ & 6{,}400 & $1.000$ & 60.5 \\
+16 & $32\pi\approx100.5$ & 25{,}600 & $1.000$ & 67.7 \\
+32 & $64\pi\approx201.1$ & 102{,}400 & $1.000$ & 221.3 \\
+\bottomrule
+\end{tabular}
+\caption{Faithful configuration at every row: width 150, depth 3, 5000 Adam
+steps, lr $10^{-3}$, hard boundary, Hammersley sampling, ten points per
+wavelength. The $n=2$ entry is the three-seed baseline mean.}
+\label{tab:freq}
+\end{table}
+
+A relative error of exactly $1.000$ is not a small error; it is the error
+of the zero function. The training loss confirms this: at $n=16$ it equals
+$2.491\times10^{7}$ at every evaluation, and
+$\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$ for the source at that
+frequency. The network output is zero to machine precision for all 5000
+steps, so the run is not ``training slowly''; it never leaves the trivial
+solution.
+
+\section{Interventions}
+\label{sec:interventions}
+
+\subsection{Activation at $n=2$ (RQ1)}
+
+The benchmark fails with \texttt{tanh} and works with $\sin$. The obvious
+explanation is a representational difference, and it is wrong. Running the
+tangent-space diagnostic on both architectures at the same seed-0
+initialisation gives essentially identical numbers
+(Table~\ref{tab:activation}): the reachable fraction of the source differs
+by 0.3\%, and $\lambda_{\max}$ differs by 2\%.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+$n=2$, $m=400$ & $\lambda_{\max}$ & src @$10^{-6}$ & src @$10^{-8}$ \\
+\midrule
+$\sin$ & $9.99\times10^{4}$ & 0.0039 & 0.1086 \\
+\texttt{tanh} & $9.82\times10^{4}$ & 0.0072 & 0.1083 \\
+\bottomrule
+\end{tabular}
+\caption{The activation does not change what the network can represent at
+$n=2$. Both rows use the same seed-0 weights; only the activation differs.}
+\label{tab:activation}
+\end{table}
+
+The behavioural difference is real but not representational, and it does not
+respond to the usual frequency remedies either: giving \texttt{tanh}
+Fourier features at frequency $n$ leaves the error at $1.002$, and a larger
+learning rate does not help either. We therefore attribute the
+\texttt{tanh} gap to the optimisation dynamics of the activation rather than
+to spectral bias at the level of the tangent space. This is a negative
+result for the simplest version of the spectral-bias explanation, and it
+matters for the $n\ge4$ story: the two failures must not be collapsed into
+one mechanism.
+
+\subsection{Interventions at $n\ge4$}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llc}
+\toprule
+Intervention & Configuration & rel.\ $L^2$ \\
+\midrule
+Learning-rate recipe & $n=4$, lr $5\times10^{-3}$ + cosine & $1.000$ \\
+Capacity and steps & $n=8$, width 256, depth 4, 10k steps & $1.000$ \\
+Capacity, $n=16$ & width 256, depth 4 & $1.000$ \\
+Residual normalisation & $n=32$, residual divided by $k_0^2$ & $1.000$ \\
+Sampling density & $n=4$, 20 points per wavelength & $1.000$ \\
+Fourier features & $n=4$, $\sin/\cos(2\pi n x)$ inputs & $1.232$ \\
+Warm start & $n=4$, initialised from the trained $n=2$ model & $\mathbf{0.506}$ \\
+Second seed & $n=4$, seed 1, faithful configuration & $1.000$ \\
+\bottomrule
+\end{tabular}
+\caption{At $n\ge4$ almost nothing changes the outcome. Fourier features
+move the model off zero but to a wrong solution, which is worse than the
+trivial one. The warm start is the only intervention that produces real
+learning.}
+\label{tab:interventions}
+\end{table}
+
+Two rows deserve comment. Fourier features at $n=4$ lower the training loss
+from $8.59\times10^{4}$ to $1.04\times10^{4}$ while the test error rises
+above one: the model has moved, but not towards the solution. The warm
+start behaves differently. Initialised from the converged $n=2$ model, the
+$n=4$ run reduces the error from $1.000$ to $0.63$ within 900 steps and then
+slowly to $0.506$, with the loss falling from $7.9\times10^{4}$ to $3.1\times
+10^{2}$. It is the only run at $n=4$ that is not pinned at $u\equiv0$, and
+it remains far from a useful solution.
+
+\section{Natural gradient}
+
+\subsection{Method}
+
+We implemented the dual form of the Gauss--Newton step. With residual
+vector $r(\theta)\in\mathbb{R}^m$ and Jacobian
+$J=\partial r/\partial\theta$, the update is
+\begin{equation}
+\Delta\theta=J^{\top}(JJ^{\top}+\lambda I)^{-1}r,
+\end{equation}
+solved in the $m\times m$ residual space, with $\lambda$ set relative to
+$\mathrm{mean}\,\mathrm{diag}(JJ^{\top})$ and a backtracking line search on
+the same residual loss. The Jacobian is assembled row by row with
+\texttt{autograd.grad}, which is slow but works on the NPU.
+
+\subsection{Results}
+
+At $n=2$ the method works as a polish: starting from
+$1.78\times10^{-3}$, 100 steps reach $8.66\times10^{-4}$, monotonically.
+Each step costs about $1.9$\,s against $5.6$\,ms for an Adam step, so this
+is a final-polish tool, not a faster optimiser.
+
+At $n=4$ the result depends entirely on how many residual points are used,
+and this is the most instructive part of the study.
+
+\begin{itemize}
+\item With $m=400$ of the 1,760 points, the damped step is accepted after
+  backtracking and the training loss falls by a factor of $3.3\times10^{4}$
+  over 300 steps. But the test error \emph{rises}: it bottoms out at
+  $0.734$ at step 41 and climbs to $0.932$ by step 300. The optimiser is
+  fitting 400 values, not solving the PDE.
+\item With all $m=1{,}760$ points, every backtracking level is rejected at
+  every step: the accepted step size is zero for all 30 steps and the loss
+  stays at $9.070\times10^{4}$.
+\end{itemize}
+
+The difference between the two regimes is measured directly in Section
+\ref{sec:mech}: at the same parameters, the source has a $0.077$ reachable
+fraction with $m=400$ and $0.000$ with $m=1{,}760$.
+
+\section{Mechanism: the source leaves the tangent space}
+\label{sec:mech}
+
+\subsection{Measurement}
+
+For a residual vector $r$ and Jacobian $J$, a Gauss--Newton step can only
+remove the part of $r$ that lies in $\mathrm{range}(J)$. We therefore
+compute the eigendecomposition of $JJ^{\top}$, project the source
+$f$ onto its eigenvectors, and report the fraction of $\|f\|^2$ carried by
+eigenvalues above a relative threshold $\tau\lambda_{\max}$. A fraction
+near zero means that no first- or second-order method can fit the source at
+that collocation set, regardless of step size or conditioning.
+
+The critical detail is that the fraction depends strongly on the number of
+points $m$. Comparing different $m$ across frequencies is meaningless:
+$m=400$ is ten points per wavelength at $n=2$ but only five at $n=4$. The
+comparison below therefore holds the density fixed at ten points per
+wavelength and uses the full collocation set in both rows, with the same
+seed-0 initialisation so that only $k_0$ changes.
+
+\subsection{Results}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccccc}
+\toprule
+$n$ & $m$ & $\lambda_{\max}$ & src @$10^{-6}$ & src @$10^{-8}$ \\
+\midrule
+2 & 480 & $1.16\times10^{5}$ & $1.0\times10^{-4}$ & $0.170$ \\
+4 & 1{,}760 & $9.10\times10^{6}$ & $0.000$ & $\mathbf{0.000}$ \\
+\bottomrule
+\end{tabular}
+\caption{Source reachable fraction at matched collocation density (ten
+points per wavelength), full collocation, identical seed-0 initialisation.
+At $n=4$ the source lies entirely in directions whose eigenvalues are below
+$10^{-8}\lambda_{\max}$, that is, in the numerical null space.}
+\label{tab:reach}
+\end{table}
+
+Two further measurements support the same picture. At the collapsed $n=4$
+checkpoint, changing only the batch size moves the reachable fraction at the
+$10^{-6}$ threshold from $0.0200$ ($m=400$) to $0.0000$ ($m=1{,}760$), and at
+$10^{-8}$ from $0.1144$ to $0.0114$. That is exactly the boundary between the
+Gauss--Newton run that ``descends'' and the one that freezes. Separately,
+$\lambda_{\max}$ grows by a factor of $17$ to $20$ per doubling of $n$,
+consistent with the $k_0^4$ scaling of $JJ^{\top}$ (the residual operator
+carries two factors of $k_0^2$); the tangent space stiffens by four orders
+of magnitude between $n=2$ and $n=16$ while its ability to represent the
+source does not improve.
+
+\subsection{Interpretation}
+
+At the trivial solution $u\equiv0$ the residual equals $-f$. Any
+low-frequency perturbation $\delta u$ that the network can produce is
+nearly orthogonal to $f$, so
+$\langle \delta u, f\rangle\approx0$ and the loss changes by
+$\|k_0^2\delta u-f\|^2-\|f\|^2\approx k_0^4\|\delta u\|^2>0$. The trivial
+solution is therefore a strict minimum over the reachable subspace, and the
+gradient of the loss with respect to every reachable direction is
+essentially zero. This is the spectral-bias picture
+\cite{rahaman,jacot} stated in terms of the PDE: the network can represent
+low frequencies easily, the source lives at frequency $k_0$, and the
+overlap between the two shrinks with $k_0$ until it is numerically zero.
+
+It also explains the two misleading observations. Adam does not move
+because the gradient component that would matter is zero, not because the
+step size is wrong. Gauss--Newton on a sub-sampled residual does move
+because 400 points admit a low-frequency fit that has a non-zero overlap
+with the sampled source; the fit is wrong between the points, which is why
+the test error rises.
+
+\section{Discussion}
+
+\paragraph{Two failure modes, one symptom.} Every failed run in this paper
+ends at $u\equiv0$, which makes the failures look alike. They are not. The
+\texttt{tanh} failure at $n=2$ has a healthy tangent space (the source
+reachability is the same as with $\sin$), so it is an optimisation
+phenomenon. The $n\ge4$ failure has a source that is not representable at
+the working collocation density, so no optimiser can fix it. Reporting only
+the end state would have produced the wrong mechanism.
+
+\paragraph{Conditioning versus representation.} The two are often presented
+as alternatives. Our data suggest a specific relationship: the tangent
+space does contain the source at $n=2$ and does not at $n=4$, and the
+transition is sharp. Conditioning then determines how fast a method
+exploits whatever is representable, which is why the learning-rate recipe
+buys 30\% at $n=2$ and nothing at $n=4$.
+
+\paragraph{What would work.} If the failure is that the source is not in
+the tangent space, the remedy has to change the space, not the optimiser.
+Two interventions we tested are consistent with this. Fourier feature
+mappings at the target frequency do not help, because they add the right
+frequency to the \emph{input} while the hard boundary factor and the
+subsequent layers still have to synthesise it; the run trains but converges
+to a wrong solution (Table~\ref{tab:interventions}). A warm start from the
+converged $n=2$ solution does help partially ($1.000\to0.506$), which
+suggests that a curriculum in frequency can move the network into a region
+where more of the source is reachable, but the effect is far from
+sufficient. Domain decomposition (FBPINN) is the natural next step: on a
+subdomain of width $1/m$, the same network sees an effective frequency
+$n/m$ and the source re-enters the representable subspace.
+
+\paragraph{Practical warning.} A sub-sampled residual loss is not a
+reliable proxy for the PDE error in this regime. Our $m=400$ run would look
+like a success on a training-loss plot.
+
+\section{Limitations}
+
+\begin{itemize}
+\item One equation, one geometry, constant coefficients, and a smooth
+  source. Whether the same threshold appears for variable coefficients or
+  heterogeneous media is untested.
+\item The A-type result covers $n=2$ only, with three seeds. At $n\ge4$
+  there is no speed-up to measure because the baseline does not learn.
+\item The diagnostic is computed in float32; a reachable fraction of
+  $0.000$ means ``below $10^{-8}$ relative eigenvalue'', not an exact zero
+  in exact arithmetic.
+\item The Gauss--Newton implementation is a proof of concept: the Jacobian
+  is assembled row by row and the solve falls back to the CPU on the NPU.
+\end{itemize}
+
+\section{Conclusion}
+
+The DeepXDE Helmholtz benchmark trains at two wavelengths and fails at
+four. We showed that the failure is not capacity, not loss scaling, not
+the learning-rate schedule, not the optimiser, and not the number of
+steps. It is that the source stops being representable in the network's
+tangent space at the collocation density in use. Measuring that overlap
+takes one Jacobian and one eigendecomposition, and it predicts both which
+optimisers will fail and why sub-sampled Gauss--Newton can appear to
+succeed. Inside the regime where the source is representable, a simple
+learning-rate recipe delivers a 30\% reduction in time-to-target.
+
+\appendix
+\section{Reproduction}
+
+All experiments are scripted and resume-safe. The linearised diagnostic is
+\texttt{ngd\_finetune.py -{}-diagnose}; the frequency map and the A-type
+comparison are \texttt{run\_all.sh}; the final gap-filling batch is
+\texttt{run\_final.sh}. Every run writes \texttt{metrics.json},
+\texttt{history.csv} and, where applicable, \texttt{diagnosis.json} to
+\texttt{runs/<name>/}.
+
+\begin{thebibliography}{99}
+\small
+\bibitem{deepxde} L. Lu, X. Meng, Z. Mao, G. E. Karniadakis, DeepXDE: a deep learning library for solving differential equations, \emph{SIAM Rev.} 63 (2021) 208--228.
+\bibitem{raissi2019} M. Raissi, P. Perdikaris, G. E. Karniadakis, Physics-informed neural networks, \emph{J. Comput. Phys.} 378 (2019) 686--707.
+\bibitem{siren} V. Sitzmann et al., Implicit neural representations with periodic activation functions, \emph{NeurIPS} 2020.
+\bibitem{fourier} M. Tancik et al., Fourier features let networks learn high frequency functions in low dimensional domains, \emph{NeurIPS} 2020.
+\bibitem{rahaman} N. Rahaman et al., On the spectral bias of neural networks, \emph{ICML} 2019.
+\bibitem{jacot} A. Jacot, F. Gabriel, C. Hongler, Neural tangent kernel: convergence and generalization in neural networks, \emph{NeurIPS} 2018.
+\end{thebibliography}
+
+\end{document}

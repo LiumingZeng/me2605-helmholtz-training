@@ -8,6 +8,57 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-13 — final batch: activation, density, features, warm start
+
+Job `SLAI_260010268-final` on atlas-14 (devices 0,1).
+Source log: `receipt-from-trainning-pool/final.txt`.
+
+| run | relL2 | time | note |
+|---|---|---|---|
+| n=2 tanh + Fourier features | 1.002 | 79.6 s | Fourier does **not** rescue tanh |
+| n=4, 20 points/wavelength | 1.000 | 54.3 s | density does not carry the message |
+| n=4 + Fourier features | **1.232** | 83.1 s | moves off zero but to a wrong solution |
+| n=4, warm start from n=2 | **0.506** | 54.1 s | only intervention that helps; still far from a solution |
+| n=4, seed 1 | 1.000 | 56.2 s | collapse is not seed-specific |
+
+The warm start is the one partial success: the error falls to 0.63 by step
+900 and then decays slowly to 0.506 while the loss falls from 7.9e4 to 3.1e2.
+It is also the only run in which the model is not stuck at u = 0.
+
+### Diagnostics
+
+| diag | activation | n | m | λ_max | src @1e-6 | src @1e-8 |
+|---|---|---|---|---|---|---|
+| `diag_sin_n2` | sin | 2 | 400 | 9.99e4 | 0.0039 | **0.1086** |
+| `diag_tanh_n2` | tanh | 2 | 400 | 9.82e4 | 0.0072 | **0.1083** |
+| `diag_n4_ckpt_m400` | sin | 4 | 400 | 6.78e5 | 0.0200 | 0.1144 |
+| `diag_n4_ckpt_mfull` | sin | 4 | 1,760 | 3.06e6 | **0.0000** | 0.0114 |
+
+### Two different failure modes
+
+1. **tanh at n=2 is not a representation failure.** At the same seed-0
+   initialisation, tanh and sin have the same source reachable fraction
+   (0.1083 vs 0.1086) and nearly the same λ_max (9.8e4 vs 10.0e4). Giving
+   tanh Fourier features does not help either (1.002). The `tanh` gap must
+   therefore be a property of the optimisation dynamics, not of what the
+   network can represent.
+2. **n=4 is a representation failure**, but only at the collocation density
+   that matters: at the collapsed checkpoint the same parameters give a
+   reachable fraction of 0.0200 with m=400 and 0.0000 with m=1,760. The
+   earlier m=400 "descent" was fitting an under-determined sample.
+
+This supersedes the single-mechanism reading: the same symptom (stuck at
+u = 0) has different causes at the two ends of the frequency range.
+
+### Missing from this job
+
+`diag_n2_init_mfull` and `diag_n4_init_mfull` (the density-matched
+initialisation pair) did not run: the uploaded script predated those steps.
+Local CPU previews, which are checkpoint-independent because of `--no-load`,
+give 0.170 at n=2 (m=480) and 0.000 at n=4 (m=1,760) at 1e-8; the NPU
+confirmation is in `run_diag2.sh`, together with diagnostics of the warm-start
+checkpoint.
+
 ## 2026-12-13 — full-collocation NGD and the density-matched diagnostic
 
 Job `SLAI_260010268-ngdfull`. Source log:
