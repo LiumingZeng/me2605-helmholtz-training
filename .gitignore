@@ -14,3 +14,7 @@ runs/
 *.pth
 *.npz
 *.whl
+
+# downloaded run artifacts (21 MB, not source)
+remote_runs/
+report/figs/*.png

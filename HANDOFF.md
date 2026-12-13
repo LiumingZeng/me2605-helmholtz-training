@@ -174,13 +174,12 @@ Corrected run (`run_ngd_fix.sh`, Hammersley points, 20 halvings):
   100 steps improves monotonically to **8.661e-4**.
 - **Full collocation (m=1,760), 30 steps:** loss 9.070e4 flat, relL2 1.000,
   **accepted lr = 0 at every step** (20 halvings rejected each time).
-- **Density-matched tangent-space control:** at 10 points per wavelength the
-  source reachable fraction is **0.170 at n=2 (m=480)** and **0.000 at n=4
-  (m=1,760)** (below 1e-8 relative eigenvalues). At the collapsed n=4
-  checkpoint, m=400 gives 0.077 and m=1,760 gives 0.000.
-- **Correction:** the earlier "representation is ruled out" claim compared
-  m=400 across n, which is 10 points/λ at n=2 but 5 at n=4. At matched density
-  representation **is** the discriminator. See `RESULTS.md` 2026-12-13.
+- **Density-matched control (corrected):** the NPU numbers are 0.099 (n=2,
+  m=480) vs 0.041 (n=4, m=1,760) at 1e-8, and 0.0001 vs 0.0000 at 1e-6, so a
+  static reachability measure does **not** separate the regimes. The earlier
+  0.170-vs-0.000 claim came from a local CPU preview and is retracted.
+- Robust and used in the report: the same n=4 checkpoint gives 0.0200 at
+  m=400 and 0.0000 at m=1,760 (1e-6), and λ_max ≈ k0⁴.
 
 ### 4.4 Tangent-space diagnostic (NPU, `--diagnose --no-load`)
 
@@ -225,13 +224,21 @@ Same seed-0 initialisation for every n, so only k0 and the points differ:
 - Capacity (w256/d4), step count, residual normalization, the lr recipe, and
   second-order optimization with full collocation — none of them moves n≥4.
 
-**Mechanism (established 2026-12-13):**
-- At matched collocation density the source's tangent-space reachable fraction
-  is 0.170 at n=2 and **0.000** at n=4, so no first- or second-order step has
-  a usable direction. See the density-matched control in `RESULTS.md`.
-- The earlier statement "representation is ruled out" was based on an
-  m=400-vs-m=400 comparison that confounds density with frequency; it is
-  retracted above.
+**Mechanism (revised 2026-12-13, after the NPU density-matched run):**
+- **Analytical:** for any δu orthogonal to f,
+  ‖Δu + k0²u − f‖² = ‖Δu + k0²u‖² + ‖f‖² ≥ ‖f‖², with equality only at
+  u = 0. The network starts low-frequency, so u ≡ 0 is an exact minimum over
+  the reachable class — why the loss sits at mean(f²) = k0⁴/4.
+- **Scaling:** λ_max grows ≈ k0⁴ (17–20× per doubling of n), so the barrier
+  height grows with frequency.
+- **Retracted:** the 2026-12-12 "0.170 at n=2 vs 0.000 at n=4" claim. The NPU
+  density-matched numbers are 0.099 vs 0.041 at 1e-8 and 0.0001 vs 0.0000 at
+  1e-6, i.e. no separation, while n=2 trains. A static reachability measure
+  is **not** the mechanism and must not be presented as one.
+- **Robust methodological result:** the reachable fraction collapses as the
+  batch grows (n=2: 0.0039 → 0.0001 at 1e-6; n=4: 0.0200 → 0.0000), so
+  sub-sampled training inflates apparent reachability and produces
+  overfitting that looks like progress.
 
 **Do not compare local RTX 5070 timings with NPU timings.** Efficiency claims
 must be same-hardware, same-code.

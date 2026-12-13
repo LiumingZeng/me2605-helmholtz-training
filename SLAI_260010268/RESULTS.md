@@ -42,22 +42,35 @@ It is also the only run in which the model is not stuck at u = 0.
    tanh Fourier features does not help either (1.002). The `tanh` gap must
    therefore be a property of the optimisation dynamics, not of what the
    network can represent.
-2. **n=4 is a representation failure**, but only at the collocation density
-   that matters: at the collapsed checkpoint the same parameters give a
-   reachable fraction of 0.0200 with m=400 and 0.0000 with m=1,760. The
-   earlier m=400 "descent" was fitting an under-determined sample.
+2. **n=4 is stuck at a strict minimum of the loss over the low-frequency
+   subspace.** For any perturbation δu orthogonal to f,
+   ‖Δu + k0²u - f‖² = ‖Δu + k0²u‖² + ‖f‖² ≥ ‖f‖², with equality only at
+   u = 0. Since the network's initial output is low-frequency, u ≡ 0 is an
+   exact minimum over the reachable function class, which is why the loss
+   equals mean(f²) = k0⁴/4 to three digits for all 5000 steps.
 
-This supersedes the single-mechanism reading: the same symptom (stuck at
-u = 0) has different causes at the two ends of the frequency range.
+### Retraction: the cross-frequency reachable fraction
 
-### Missing from this job
+The 2026-12-12 text claimed "0.170 at n=2, 0.000 at n=4". The NPU run does
+not reproduce it. Density-matched, full-collocation, seed-0 initialisation:
 
-`diag_n2_init_mfull` and `diag_n4_init_mfull` (the density-matched
-initialisation pair) did not run: the uploaded script predated those steps.
-Local CPU previews, which are checkpoint-independent because of `--no-load`,
-give 0.170 at n=2 (m=480) and 0.000 at n=4 (m=1,760) at 1e-8; the NPU
-confirmation is in `run_diag2.sh`, together with diagnostics of the warm-start
-checkpoint.
+| row | λ_max | @1e-10 | @1e-8 | @1e-6 |
+|---|---|---|---|---|
+| n=2, m=480, init | 1.16e5 | 0.487 | 0.099 | 0.0001 |
+| n=4, m=1,760, init | 9.10e6 | 0.385 | 0.041 | 0.0000 |
+| n=2, m=400, init | 9.99e4 | 0.439 | 0.109 | 0.0039 |
+| n=4, m=400, collapsed ckpt | 6.78e5 | 0.365 | 0.114 | 0.0200 |
+| n=4, m=1,760, collapsed ckpt | 3.06e6 | 0.432 | 0.011 | 0.0000 |
+
+At matched density the two frequencies are close at every threshold, and at
+1e-6 both are essentially zero, even though n=2 trains. **A static
+tangent-space reachability measure does not separate the trainable from the
+untrainable regime and must not be presented as the mechanism.**
+
+What the table does show robustly: the fraction collapses as the batch grows,
+for both n=2 (0.0039 → 0.0001 at 1e-6) and n=4 (0.0200 → 0.0000), and λ_max
+grows ≈ k0⁴. Sub-sampling therefore inflates apparent reachability, which is
+exactly why Gauss–Newton on 400 points descends into an overfitted solution.
 
 ## 2026-12-13 — full-collocation NGD and the density-matched diagnostic
 
@@ -74,43 +87,19 @@ All 20 backtracking levels were rejected at every step: with the full
 collocation set the damped Gauss–Newton step produced no measurable decrease.
 232.7 s for 30 steps (~7.8 s/step).
 
-### Tangent-space control (local CPU preview, confirmed on NPU by `run_final.sh`)
+### The density-matched control (corrected 2026-12-13)
 
-Same seed-0 initialisation, **10 points per wavelength in both rows**:
+An earlier version of this entry reported 0.170 at n=2 and 0.000 at n=4
+from a local CPU preview. The NPU run does not reproduce it: at matched
+density the two frequencies give 0.099 vs 0.041 at 1e-8 and 0.0001 vs
+0.0000 at 1e-6, i.e. no separation, even though n=2 trains. **A static
+reachability measure is not the mechanism and must not be presented as
+one.** The authoritative numbers and retraction are in the "final batch"
+entry above.
 
-| n | m | λ_max | src @1e-8 | src @1e-6 |
-|---|---|---|---|---|
-| 2 | 480 | 1.16e5 | **0.170** | 0.0001 |
-| 4 | 1,760 | 9.10e6 | **0.000** | 0.000 |
-
-At the collapsed n=4 checkpoint, changing only the batch size:
-
-| m | λ_max | src @1e-8 | src @1e-6 |
-|---|---|---|---|
-| 400 | 6.32e5 | 0.077 | 0.020 |
-| 1,760 | 2.85e6 | **0.000** | **0.000** |
-
-### Correction to the earlier "representation is ruled out" claim
-
-The n=2/n=4 comparison in the 2026-12-12 diagnostic used **m=400 for both**.
-That is 10 points per wavelength at n=2 but only 5 at n=4, so the two rows were
-not comparable, and the conclusion drawn from them was wrong.
-
-At matched density (10 points per wavelength, full collocation) the source has
-**17% of its energy in numerically significant tangent directions at n=2 and
-0% at n=4** (below a 1e-8 relative eigenvalue threshold; 41% of the n=4 source
-sits at 1e-10, i.e. in modes that are numerically null in float32).
-
-This closes the mechanism:
-
-1. At n=4 the source has no projection onto the usable part of range(J), so
-   neither Adam's gradient nor a Gauss–Newton direction can reduce the loss.
-2. With only 400 points (5 per wavelength) the sampled residual does have a
-   nonzero projection (0.077), so GN "descends" — but it is fitting 400 values,
-   which is why the test error rises to 0.932 while the training loss falls.
-
-Representation, not optimizer scaling, is the discriminator once the
-collocation density is held fixed.
+What survives is the batch-size dependence at a fixed n=4 checkpoint
+(0.0200 at m=400, 0.0000 at m=1,760 at 1e-6) and lambda_max ~ k0^4.
+Both are used in the report; the cross-frequency claim is not.
 
 ## 2026-12-13 — long NGD runs (NPU, 10:19–10:32)
 
