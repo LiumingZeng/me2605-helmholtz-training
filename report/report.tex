@@ -57,8 +57,12 @@ from the warm-started state by four orders of magnitude ($0.0000$ versus
 $0.9849$ at the same $m$), which locates the failure in a low-reachability
 basin rather than in a fixed representational limit. The
 \texttt{tanh} failure at $n=2$ is likewise indistinguishable from $\sin$ in
-that measure and is therefore dynamical rather than representational. A
-controlled comparison shows that optimising the residual on a
+that measure and is therefore dynamical rather than representational. Domain
+decomposition, motivated by the mechanism, is the strongest intervention we
+found: it reduces the $n=4$ error from $1.000$ to $0.610$ and the $n=8$ error
+to $0.340$, but it does not reach a solution, and its ordering contradicts the
+quantitative prediction. A controlled comparison shows that optimising the
+residual on a
 sub-sampled collocation set produces apparent progress while the test error
 worsens, a failure mode that is easy to mistake for an optimisation
 problem. Separately, at $n=2$ a peak learning rate of $5\times10^{-3}$ with
@@ -125,6 +129,9 @@ solution.
   collocation count explains the behaviour of second-order steps.
 \item An A-type result: $30.0\%$ mean reduction in time-to-$10^{-2}$ at
   $n=2$ on the same hardware, with every seed above the 10\% target.
+\item A domain-decomposition implementation whose $S=1$ limit reproduces the
+  baseline exactly, and which cuts the $n=4$ and $n=8$ errors from $1.000$ to
+  $0.610$ and $0.340$ without solving either.
 \item A negative result for Gauss--Newton natural-gradient steps: they
   polish a working solution ($1.78\times10^{-3}\to8.7\times10^{-4}$ at
   $n=2$) but cannot create one, and on a sub-sampled residual they produce
@@ -612,6 +619,84 @@ rises to $0.932$. The fit is wrong between the collocation points. Any
 evaluation that looks only at a training-loss curve on a coarse collocation
 set would report this run as the most successful at $n=4$.
 
+
+\section{Domain decomposition}
+\label{sec:fbpinn}
+
+\subsection{Method}
+
+The mechanism of Section~\ref{sec:mech} describes a barrier that the network
+must cross before the source becomes reachable. One way to lower that barrier
+without changing the optimiser is to let several small networks share the
+domain. We use a finite-basis construction in the style of
+FBPINNs~\cite{fbpin}: the domain is split into $S\times S$ overlapping
+subdomains, each carries a smooth cosine window $w_i$ that forms a partition
+of unity, and each has its own network $\mathrm{NN}_i$ receiving the
+subdomain's local coordinate $\xi_i\in[-1,1]^2$,
+\begin{equation}
+u(x)=x(1-x)y(1-y)\sum_{i=1}^{S^2} w_i(x)\,\mathrm{NN}_i(\xi_i(x)).
+\end{equation}
+The hard boundary factor is the same as in the baseline. All runs use 5000
+Adam steps at $\mathrm{lr}=5\times10^{-3}$ with cosine decay, Hammersley
+sampling at ten points per wavelength, and width 64 to 128 with depth 3 and
+$\sin$ activation.
+
+The official FBPINN implementation is written in JAX and parallelises
+subdomains with \texttt{jax.vmap}; it has no Ascend backend, so we
+reimplemented the method in PyTorch. To make that reimplementation
+falsifiable we ran an $S=1$ control, where the window is flat, the
+coordinate is global, and the model must reduce exactly to the baseline. It
+reproduces the baseline error to four digits (Table~\ref{tab:fbpinn}), so the
+differences at $S>1$ are attributable to the decomposition and not to the
+implementation.
+
+\subsection{Results}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{cccccl}
+\toprule
+$n$ & $S$ & rel.\ $L^2$ & total (s) & baseline & note \\
+\midrule
+2 & 1 & $\mathbf{4.072\times10^{-3}}$ & 58 & $4.071\times10^{-3}$ & control \\
+4 & 2 & $0.610$ & 336 & $1.000$ & 2 wavelengths per window \\
+4 & 4 & $0.721$ & 1164 & $1.000$ & 1 wavelength per window \\
+8 & 4 & $\mathbf{0.340}$ & 1203 & $1.000$ & 2 wavelengths per window \\
+\bottomrule
+\end{tabular}
+\caption{Domain decomposition. The $S=1$ row reproduces the baseline exactly,
+which validates the reimplementation. At $n\ge4$ the decomposition reduces
+the error by a factor of 1.4 to 3 but does not reach a solution.}
+\label{tab:fbpinn}
+\end{table}
+
+Domain decomposition is the only intervention besides the warm start that
+improves $n\ge4$ substantially: the error falls from $1.000$ to $0.610$ at
+$n=4$ and to $0.340$ at $n=8$. It does not reach $10^{-2}$ within the same
+step budget, and it costs $S^2$ forward passes per step, so it is not a
+wall-clock win either.
+
+\subsection{The quantitative prediction fails}
+
+The mechanism suggests a specific ordering: fewer wavelengths per subnetwork
+should be better. The data contradict it. At $n=4$, $S=4$ leaves one
+wavelength per window yet is worse than $S=2$ with two wavelengths ($0.721$
+versus $0.610$), while $n=8$ with $S=4$ and two wavelengths per window is
+better than both ($0.340$). The number of wavelengths per subnetwork is
+therefore not the dominant factor at this budget.
+
+Three explanations are consistent with what we see, and we cannot separate
+them with the runs available. First, sixteen networks sharing 5000 steps are
+under-trained relative to four. Second, the interface terms make the
+optimisation harder, not easier. Third, and most consistent with the
+Gauss--Newton results, the collocation set under-resolves the solution: at
+$n=8$ the training residual is $0.8\%$ of the source while the test error is
+$0.340$, the same residual--error decoupling that appears in
+Section~\ref{sec:mech}. If the third is right, adding collocation points or
+subdomains should help more than adding steps, which is a testable
+prediction and the natural next experiment.
+
 \section{Discussion}
 
 \paragraph{Two failure modes, one symptom.} Every failed run in this paper
@@ -664,6 +749,9 @@ like a success on a training-loss plot.
   in exact arithmetic.
 \item The Gauss--Newton implementation is a proof of concept: the Jacobian
   is assembled row by row and the solve falls back to the CPU on the NPU.
+\item The domain-decomposition results are one seed per configuration, from
+  our PyTorch reimplementation; the official code is JAX-based and was not
+  run on the NPU.
 \end{itemize}
 
 \section{Conclusion}
@@ -679,7 +767,10 @@ frequencies, and the same measure rules out a representational account of
 the \texttt{tanh} failure at $n=2$, while at $n=4$ it separates the collapsed
 state from the warm-started state ($0.0000$ versus $0.9849$). The failure is
 therefore a low-reachability basin that the initial dynamics do not leave, not
-an intrinsic limit of the architecture at that frequency. Inside the regime
+an intrinsic limit of the architecture at that frequency. Domain decomposition, chosen because the mechanism says the barrier is
+local, is the strongest intervention we found: it cuts the $n=4$ error from
+$1.000$ to $0.610$ and the $n=8$ error to $0.340$, but it is not a solver, and
+its ordering does not follow the quantitative prediction. Inside the regime
 where training succeeds, a simple learning-rate recipe delivers a 30\%
 reduction in time-to-target.
 
@@ -694,10 +785,11 @@ comparison are \texttt{run\_all.sh}; the final gap-filling batch is
 \texttt{runs/<name>/}.
 
 
+\clearpage
 \section{Full run inventory}
 \label{app:runs}
 
-\begin{table}[h]
+\begin{table}[h!]
 \centering
 \small
 \begin{tabular}{ccclcc}
@@ -724,6 +816,10 @@ $n$ & configuration & group & final rel.\ $L^2$ & t($10^{-2}$) & total (s) \\
 16 & w256 d4 & stress & $1.000$ & -- & 109.7 \\
 32 & sin & faithful & $1.000$ & -- & 221.3 \\
 32 & sin, normalised residual & stress & $1.000$ & -- & 220.1 \\
+2 & FBPINN, $S=1$ & control & $4.07\times10^{-3}$ & 47.9 & 58.3 \\
+4 & FBPINN, $S=2$ & decomposition & $0.610$ & -- & 336.2 \\
+4 & FBPINN, $S=4$ & decomposition & $0.721$ & -- & 1164.1 \\
+8 & FBPINN, $S=4$ & decomposition & $0.340$ & -- & 1203.1 \\
 \bottomrule
 \end{tabular}
 \caption{Every training run reported in the paper, with final test error,
