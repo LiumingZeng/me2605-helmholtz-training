@@ -183,6 +183,8 @@ def fig_reach() -> None:
         ("diag_n4_init_mfull", r"$n=4$, $m=1760$", ORANGE, "-"),
         ("diag_n4_ckpt_m400", r"$n=4$ ckpt, $m=400$", NAVY, "--"),
         ("diag_n4_ckpt_mfull", r"$n=4$ ckpt, $m=1760$", ORANGE, "--"),
+        ("diag_n4_warm_m400", r"$n=4$ warm, $m=400$", TEAL, "-."),
+        ("diag_n4_warm_mfull", r"$n=4$ warm, $m=1760$", TEAL, ":"),
     ]
     for name, label, color, ls in rows:
         f = json.loads((RUNS / name / "diagnosis.json").read_text())[
@@ -192,9 +194,9 @@ def fig_reach() -> None:
                     color=color, ls=ls, lw=1.1, label=label)
     ax.set_xlabel(r"relative eigenvalue threshold $\tau$")
     ax.set_ylabel(r"fraction of $\|f\|^2$ reachable")
-    ax.set_ylim(-0.03, 0.6)
-    ax.legend(frameon=False, loc="upper right")
-    ax.set_title("reachability depends on $m$")
+    ax.set_ylim(-0.03, 1.12)
+    ax.legend(frameon=False, loc="center right", fontsize=6.2)
+    ax.set_title("state, not frequency")
     fig.savefig(OUT / "fig_reach.pdf")
     plt.close(fig)
 

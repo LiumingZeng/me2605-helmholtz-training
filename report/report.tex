@@ -51,9 +51,11 @@ the network's low-frequency initialisation is; the loss therefore sits
 exactly at its value for $u\equiv0$, as every run confirms. The barrier
 grows with frequency: the largest eigenvalue of the tangent kernel scales as
 $k_0^4$ and stiffens by four orders of magnitude between $n=2$ and $n=16$.
-A static tangent-space reachability measure does not separate $n=2$ from
-$n=4$ at matched collocation density, so the common ``the network cannot
-represent the source'' explanation is not supported as stated. The
+A static tangent-space reachability measure does not separate the two
+frequencies at initialisation, but at $n=4$ it separates the collapsed state
+from the warm-started state by four orders of magnitude ($0.0000$ versus
+$0.9849$ at the same $m$), which locates the failure in a low-reachability
+basin rather than in a fixed representational limit. The
 \texttt{tanh} failure at $n=2$ is likewise indistinguishable from $\sin$ in
 that measure and is therefore dynamical rather than representational. A
 controlled comparison shows that optimising the residual on a
@@ -526,12 +528,16 @@ $n$ & weights & $m$ & $\lambda_{\max}$ & @$10^{-10}$ & @$10^{-8}$ & @$10^{-6}$ \
 4 & init & 1{,}760 & $9.10\times10^{6}$ & 0.385 & 0.041 & 0.0000 \\
 4 & collapsed & 400 & $6.78\times10^{5}$ & 0.365 & 0.114 & 0.0200 \\
 4 & collapsed & 1{,}760 & $3.06\times10^{6}$ & 0.432 & 0.011 & 0.0000 \\
+4 & warm start & 400 & $6.50\times10^{9}$ & 1.000 & 1.000 & 0.9977 \\
+4 & warm start & 1{,}760 & $3.13\times10^{10}$ & 0.999 & 0.9989 & \textbf{0.9849} \\
 \bottomrule
 \end{tabular}
 \caption{Fraction of $\|f\|^2$ in eigenmodes of $JJ^{\top}$ above a relative
-threshold. The fraction collapses as $m$ grows, at both frequencies. At
-$n=4$ the same parameters give $0.0200$ with $m=400$ and $0.0000$ with
-$m=1{,}760$ at the $10^{-6}$ threshold.}
+threshold. At $n=4$ the same checkpoint gives $0.0200$ with $m=400$ and
+$0.0000$ with $m=1{,}760$, so the fraction depends strongly on $m$. The last
+two rows use the warm-start checkpoint at the same $n$ and $m$: the fraction
+is $0.9849$ rather than $0.0000$, so reachability tracks the state of the
+parameters, not the frequency.}
 \label{tab:reach}
 \end{table}
 
@@ -547,8 +553,10 @@ growth is slightly steeper than the $k_0^4$ reference.}
 \begin{minipage}{0.48\linewidth}
 \centering
 \figorbox{figs/fig_reach.pdf}{\linewidth}
-\caption{Reachable fraction against threshold. The curves collapse as $m$
-grows at both frequencies and do not separate $n=2$ from $n=4$.}
+\caption{Reachable fraction against threshold. The collapsed curves fall as
+$m$ grows and do not separate $n=2$ from $n=4$. The two warm-start curves stay
+near one at every threshold, so the measure tracks the state of the
+parameters.}
 \label{fig:reach}
 \end{minipage}
 \end{figure}
@@ -560,27 +568,40 @@ boundary between the two Gauss--Newton regimes. With $m=400$ the sampled
 residual has a non-zero reachable component and the optimiser descends; with
 $m=1{,}760$ it has none and every backtracking level is rejected.
 
-\subsection{What the static measure does not explain}
+\subsection{Reachability is a property of the state, not of the frequency}
 
-At matched density, $n=2$ and $n=4$ have similar curves at every threshold,
-and at $10^{-6}$ both are essentially zero, even though $n=2$ trains to
-$4\times10^{-3}$. A static tangent-space reachability measure therefore does
-\emph{not} separate the trainable from the untrainable regime, and we do not
-present it as the mechanism. We report it because it explains the
-Gauss--Newton results and because its negative outcome rules out the
-simplest representational explanation.
+At matched density and equal batch size, the collapsed $n=4$ checkpoint
+gives $0.0000$ at the $10^{-6}$ threshold while the warm-started checkpoint
+gives $0.9849$ (Table~\ref{tab:reach}, last two rows). The difference is four
+orders of magnitude in $\lambda_{\max}$ as well, but the qualitative point is
+that the source is unreachable at one parameter value and almost fully
+reachable at another, at the same frequency and the same points.
 
-What does separate the two frequencies robustly is scale:
-$\lambda_{\max}$ grows by a factor of $17$ to $20$ per doubling of $n$,
-consistent with the $k_0^4$ scaling of $JJ^{\top}$ (the residual operator
-carries two factors of $k_0^2$). Between $n=2$ and $n=16$ the tangent kernel
-stiffens by four orders of magnitude while the source's relative position in
-its spectrum does not improve. Physically, the barrier of
-Section~\ref{sec:mech} grows with $k_0$ while the escape mechanism, the slow
-growth of $k_0$-frequency content, becomes slower. The threshold between
-$n=2$ and $n=4$ is where these two curves cross. Checking that reading
-requires measuring the dynamics of the frequency content during training,
-which we did not do; it is the main open question this study leaves.
+This turns the failure into a basin statement rather than a fixed
+representational limit.
+
+\begin{itemize}
+\item At the collapsed point the source has no reachable direction, so
+  neither Adam's gradient nor a full-collocation Gauss--Newton step can move
+  the network. That is why the accepted step size is zero at every step of
+  the $m=1{,}760$ run.
+\item The initialisation is low-reachability at both frequencies ($0.0001$
+  at $n=2$ and $0.0000$ at $n=4$ at $10^{-6}$), yet $n=2$ trains. What
+  differs is whether the dynamics leave that region.
+\item Warm-starting from the $n=2$ solution places the parameters outside
+  the basin, and the $n=4$ run then reduces its error from $1.000$ to
+  $0.506$. Escape is necessary but not sufficient: Fourier features also
+  leave the basin and converge to a wrong solution (rel.\ $L^2$ $1.232$).
+\item Sub-sampled Gauss--Newton invents a reachable direction that does not
+  exist for the full residual, which is why it descends into an overfitted
+  solution.
+\end{itemize}
+
+What remains open is why the dynamics leave the basin at $n=2$ and not at
+$n=4$. The $\lambda_{\max}\propto k_0^4$ stiffening is the natural
+candidate: the barrier is the same in kind but grows steeply with frequency.
+We did not measure the frequency content of the network during training, so
+this last step is a conjecture, and we flag it as such.
 
 \subsection{Why sub-sampled training looks like progress}
 
@@ -599,8 +620,10 @@ ends at $u\equiv0$, which makes the failures look alike. They are not. The
 reachability is the same as with $\sin$), so it is an optimisation
 phenomenon. The $n\ge4$ failure sits at an exact minimum of the loss over the
 low-frequency class, and every optimiser we tried stays there, including
-Gauss--Newton with the full collocation set. Reporting only the end state
-would have suggested a single mechanism for both.
+Gauss--Newton with the full collocation set. The warm start shows that this
+is a basin rather than a wall: the same $n=4$ network, started from the $n=2$
+solution, has a $0.985$ reachable fraction and learns. Reporting only the
+end state would have suggested a single mechanism for both.
 
 \paragraph{Conditioning versus representation.} The two are often presented
 as alternatives. In our data the representation question is decided by the
@@ -617,9 +640,10 @@ the target frequency do not help: they add the right frequency to the
 \emph{input}, but the hard boundary factor and the following layers still
 have to synthesise it, and the run converges to a wrong solution
 (Table~\ref{tab:interventions}). A warm start from the converged $n=2$
-solution does help partially ($1.000\to0.506$), which suggests that a
-curriculum in frequency can move the network into a region where more of the
-source is reachable, though the effect is far from sufficient. Domain
+solution does help partially ($1.000\to0.506$), and the diagnostic says why:
+at the same $n$ and $m$ the reachable fraction rises from $0.0000$ to
+$0.9849$. The warm start moves the parameters out of the basin. The effect is
+still far from a solution, so escape is necessary but not sufficient. Domain
 decomposition (FBPINN) is the natural next step: on a subdomain of width
 $1/m$ the same network sees an effective frequency $n/m$.
 
@@ -652,9 +676,12 @@ over the network's low-frequency function class, with a barrier that grows
 as $k_0^4$. We also showed which explanations do not survive measurement: a
 static tangent-space reachability measure does not separate the two
 frequencies, and the same measure rules out a representational account of
-the \texttt{tanh} failure at $n=2$. Inside the regime where training
-succeeds, a simple learning-rate recipe delivers a 30\% reduction in
-time-to-target.
+the \texttt{tanh} failure at $n=2$, while at $n=4$ it separates the collapsed
+state from the warm-started state ($0.0000$ versus $0.9849$). The failure is
+therefore a low-reachability basin that the initial dynamics do not leave, not
+an intrinsic limit of the architecture at that frequency. Inside the regime
+where training succeeds, a simple learning-rate recipe delivers a 30\%
+reduction in time-to-target.
 
 \appendix
 \section{Reproduction}

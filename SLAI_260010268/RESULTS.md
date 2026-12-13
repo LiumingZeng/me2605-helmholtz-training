@@ -8,6 +8,45 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-13 — the warm-start diagnostic closes the mechanism
+
+Job `SLAI_260010268-diag2`. Source log:
+`receipt-from-trainning-pool/diag2.txt`.
+
+The warm-start run (`n4_sin_ham_initn2_seed0`, relL2 0.506) is the only n=4
+run that leaves the zero solution. Its tangent space, measured at the same
+n, density and batch size as the collapsed checkpoint:
+
+| n=4 checkpoint | m | λ_max | src @1e-6 | src @1e-8 |
+|---|---|---|---|---|
+| collapsed (relL2 1.000) | 400 | 6.78e5 | 0.0200 | 0.1144 |
+| collapsed (relL2 1.000) | 1,760 | 3.06e6 | **0.0000** | 0.0114 |
+| warm start (relL2 0.506) | 400 | 6.50e9 | 0.9977 | 1.0000 |
+| warm start (relL2 0.506) | 1,760 | 3.13e10 | **0.9849** | 0.9989 |
+
+**The reachable fraction at the working collocation set is 0.0000 in the
+collapsed state and 0.9849 in the warm-started state.** Reachability is
+therefore a property of the parameters, not a fixed limit imposed by the
+frequency.
+
+This reframes the mechanism as a basin problem:
+
+- At the collapsed point the source has no reachable direction, so neither
+  Adam's gradient nor a full-collocation Gauss--Newton step can move the
+  network. That is why `lr = 0` at every step of the m=1,760 run.
+- Once the parameters are outside that basin (warm start), the source is
+  ~99% reachable and training makes real progress (1.000 → 0.506).
+- Fourier features also leave the basin but converge to a wrong stationary
+  point (relL2 1.232), so escape is necessary but not sufficient.
+- Sub-sampled Gauss--Newton invents a reachable direction that does not
+  exist for the full residual, which is why it "descends" into an
+  overfitted solution.
+
+What remains open is why the dynamics leave the basin at n=2 but not at
+n=4, given that the initial reachable fraction is low at both (0.0001 vs
+0.0000 at 1e-6). The λ_max ∝ k0⁴ stiffening is the natural candidate; it is
+not proven here.
+
 ## 2026-12-13 — final batch: activation, density, features, warm start
 
 Job `SLAI_260010268-final` on atlas-14 (devices 0,1).

@@ -224,21 +224,23 @@ Same seed-0 initialisation for every n, so only k0 and the points differ:
 - Capacity (w256/d4), step count, residual normalization, the lr recipe, and
   second-order optimization with full collocation — none of them moves n≥4.
 
-**Mechanism (revised 2026-12-13, after the NPU density-matched run):**
-- **Analytical:** for any δu orthogonal to f,
-  ‖Δu + k0²u − f‖² = ‖Δu + k0²u‖² + ‖f‖² ≥ ‖f‖², with equality only at
-  u = 0. The network starts low-frequency, so u ≡ 0 is an exact minimum over
-  the reachable class — why the loss sits at mean(f²) = k0⁴/4.
-- **Scaling:** λ_max grows ≈ k0⁴ (17–20× per doubling of n), so the barrier
-  height grows with frequency.
-- **Retracted:** the 2026-12-12 "0.170 at n=2 vs 0.000 at n=4" claim. The NPU
-  density-matched numbers are 0.099 vs 0.041 at 1e-8 and 0.0001 vs 0.0000 at
-  1e-6, i.e. no separation, while n=2 trains. A static reachability measure
-  is **not** the mechanism and must not be presented as one.
-- **Robust methodological result:** the reachable fraction collapses as the
-  batch grows (n=2: 0.0039 → 0.0001 at 1e-6; n=4: 0.0200 → 0.0000), so
-  sub-sampled training inflates apparent reachability and produces
-  overfitting that looks like progress.
+**Mechanism (final, after the warm-start diagnostic 2026-12-13):**
+- **Basin, not a fixed representational limit.** At n=4, m=1,760 the source
+  reachable fraction is **0.0000 at the collapsed checkpoint** and **0.9849 at
+  the warm-start checkpoint** (relL2 0.506). Reachability is a property of the
+  parameters, so the failure is that the initial parameters sit in a
+  low-reachability basin that the n=4 dynamics do not leave.
+- Consequence: at the collapsed point neither Adam nor full-collocation
+  Gauss–Newton has a usable direction (hence lr=0 at every step); warm start
+  puts the parameters outside the basin and training then makes real progress
+  (1.000 → 0.506); Fourier features escape but converge to a wrong solution
+  (1.232); sub-sampled GN invents a direction and overfits.
+- **Analytical:** for any δu orthogonal to f, ‖Au−f‖² = ‖Au‖² + ‖f‖² ≥ ‖f‖²,
+  with equality only at u=0, so the loss is pinned at k0⁴/4 inside the
+  low-frequency class.
+- **Scaling:** λ_max grows ≈ k0⁴ (17–20× per doubling of n).
+- **Open:** why the n=2 dynamics leave the basin and n=4 do not, given a low
+  initial fraction at both (0.0001 vs 0.0000 at 1e-6).
 
 **Do not compare local RTX 5070 timings with NPU timings.** Efficiency claims
 must be same-hardware, same-code.
