@@ -52,6 +52,32 @@ run diag_tanh_n2 runs/diag_tanh_n2/diagnosis.json \
   --checkpoint runs/n2_tanh_ham_seed0/model.pt --no-load --diagnose \
   --batch 400 --out runs/diag_tanh_n2
 
+# Density-matched frequency control: 10 points per wavelength in both cases,
+# full collocation (n=2: 480 points, n=4: 1,760 points) and the same seed-0
+# initialisation. Comparing different m across n would be confounded, because
+# the reachable fraction depends strongly on the batch size.
+run diag_n2_init_mfull runs/diag_n2_init_mfull/diagnosis.json \
+  python ngd_finetune.py \
+  --checkpoint runs/n2_sin_ham_lr1e-3_seed0/model.pt --no-load --diagnose \
+  --batch 480 --out runs/diag_n2_init_mfull
+
+run diag_n4_init_mfull runs/diag_n4_init_mfull/diagnosis.json \
+  python ngd_finetune.py \
+  --checkpoint runs/n4_sin_ham_seed0/model.pt --no-load --diagnose \
+  --batch 1760 --out runs/diag_n4_init_mfull
+
+# Why does full-collocation Gauss-Newton reject every step at n=4 while the
+# 400-point version descends? Same checkpoint, two batch sizes.
+run diag_n4_ckpt_m400 runs/diag_n4_ckpt_m400/diagnosis.json \
+  python ngd_finetune.py \
+  --checkpoint runs/n4_sin_ham_seed0/model.pt --diagnose \
+  --batch 400 --out runs/diag_n4_ckpt_m400
+
+run diag_n4_ckpt_mfull runs/diag_n4_ckpt_mfull/diagnosis.json \
+  python ngd_finetune.py \
+  --checkpoint runs/n4_sin_ham_seed0/model.pt --diagnose \
+  --batch 1760 --out runs/diag_n4_ckpt_mfull
+
 run n2_tanh_ff runs/n2_tanh_ham_ff_seed0/metrics.json \
   python train.py --n 2 --activation tanh --steps 5000 --seed 0 \
   --fourier-features --sampling hammersley \
@@ -104,20 +130,23 @@ for d in (
           f"{(f'{t:.1f}' if t else 'never'):>9} {m['total_time_s']:>8.1f}")
 
 print()
-print(f"{'diag':<16} {'activation':<10} {'lambda_max':>12} "
-      f"{'src@1e-6':>10} {'src@1e-8':>10}")
-print("-" * 64)
-for name in ("diag_sin_n2", "diag_tanh_n2"):
+print(f"{'diag':<20} {'act':>4} {'n':>3} {'m':>5} {'weights':>8} "
+      f"{'lambda_max':>11} {'src@1e-6':>9} {'src@1e-8':>9}")
+print("-" * 78)
+for name in ("diag_sin_n2", "diag_tanh_n2", "diag_n2_init_mfull",
+             "diag_n4_init_mfull", "diag_n4_ckpt_m400", "diag_n4_ckpt_mfull"):
     p = Path("runs") / name / "diagnosis.json"
     if not p.exists():
-        print(f"{name:<16} MISSING")
+        print(f"{name:<20} MISSING")
         continue
     d = json.loads(p.read_text())
     ck = Path(d["checkpoint"]).parent / "metrics.json"
     act = json.loads(ck.read_text())["args"]["activation"] if ck.exists() else "?"
-    print(f"{name:<16} {act:<10} {d['lambda_max']:>12.3e} "
-          f"{d['source_reachable_fraction']['1e-06']:>10.4f} "
-          f"{d['source_reachable_fraction']['1e-08']:>10.4f}")
+    weights = "init" if d["no_load"] else "ckpt"
+    print(f"{name:<20} {act:>4} {d['n']:>3} {d['m']:>5} {weights:>8} "
+          f"{d['lambda_max']:>11.3e} "
+          f"{d['source_reachable_fraction']['1e-06']:>9.4f} "
+          f"{d['source_reachable_fraction']['1e-08']:>9.4f}")
 PY
 
 echo "log: $LOG"

@@ -8,6 +8,59 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-13 — full-collocation NGD and the density-matched diagnostic
+
+Job `SLAI_260010268-ngdfull`. Source log:
+`receipt-from-trainning-pool/ngdfull.txt`.
+
+### n=4 Gauss–Newton with all 1,760 collocation points
+
+| step | loss | relL2 | accepted lr |
+|---|---|---|---|
+| 1–30 | 9.070e4 constant | 1.000 | **0 at every step** |
+
+All 20 backtracking levels were rejected at every step: with the full
+collocation set the damped Gauss–Newton step produced no measurable decrease.
+232.7 s for 30 steps (~7.8 s/step).
+
+### Tangent-space control (local CPU preview, confirmed on NPU by `run_final.sh`)
+
+Same seed-0 initialisation, **10 points per wavelength in both rows**:
+
+| n | m | λ_max | src @1e-8 | src @1e-6 |
+|---|---|---|---|---|
+| 2 | 480 | 1.16e5 | **0.170** | 0.0001 |
+| 4 | 1,760 | 9.10e6 | **0.000** | 0.000 |
+
+At the collapsed n=4 checkpoint, changing only the batch size:
+
+| m | λ_max | src @1e-8 | src @1e-6 |
+|---|---|---|---|
+| 400 | 6.32e5 | 0.077 | 0.020 |
+| 1,760 | 2.85e6 | **0.000** | **0.000** |
+
+### Correction to the earlier "representation is ruled out" claim
+
+The n=2/n=4 comparison in the 2026-12-12 diagnostic used **m=400 for both**.
+That is 10 points per wavelength at n=2 but only 5 at n=4, so the two rows were
+not comparable, and the conclusion drawn from them was wrong.
+
+At matched density (10 points per wavelength, full collocation) the source has
+**17% of its energy in numerically significant tangent directions at n=2 and
+0% at n=4** (below a 1e-8 relative eigenvalue threshold; 41% of the n=4 source
+sits at 1e-10, i.e. in modes that are numerically null in float32).
+
+This closes the mechanism:
+
+1. At n=4 the source has no projection onto the usable part of range(J), so
+   neither Adam's gradient nor a Gauss–Newton direction can reduce the loss.
+2. With only 400 points (5 per wavelength) the sampled residual does have a
+   nonzero projection (0.077), so GN "descends" — but it is fitting 400 values,
+   which is why the test error rises to 0.932 while the training loss falls.
+
+Representation, not optimizer scaling, is the discriminator once the
+collocation density is held fixed.
+
 ## 2026-12-13 — long NGD runs (NPU, 10:19–10:32)
 
 Job `SLAI_260010268-ngdlong`, `bash run_ngd_long.sh`.

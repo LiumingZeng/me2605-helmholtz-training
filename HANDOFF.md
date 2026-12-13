@@ -172,9 +172,15 @@ Corrected run (`run_ngd_fix.sh`, Hammersley points, 20 halvings):
   rises to **0.932** at step 300. So the "escape" is overfitting to 400
   collocation points, not progress toward the solution. n=2 over the same
   100 steps improves monotonically to **8.661e-4**.
-- **Open:** `run_ngd_full.sh` repeats n=4 with all 1,760 points for 30 steps.
-  If the test error reaches ~1e-2 the failure was optimization; if it stalls
-  near 0.7 with a small residual the failure is representational. **Pending.**
+- **Full collocation (m=1,760), 30 steps:** loss 9.070e4 flat, relL2 1.000,
+  **accepted lr = 0 at every step** (20 halvings rejected each time).
+- **Density-matched tangent-space control:** at 10 points per wavelength the
+  source reachable fraction is **0.170 at n=2 (m=480)** and **0.000 at n=4
+  (m=1,760)** (below 1e-8 relative eigenvalues). At the collapsed n=4
+  checkpoint, m=400 gives 0.077 and m=1,760 gives 0.000.
+- **Correction:** the earlier "representation is ruled out" claim compared
+  m=400 across n, which is 10 points/λ at n=2 but 5 at n=4. At matched density
+  representation **is** the discriminator. See `RESULTS.md` 2026-12-13.
 
 ### 4.4 Tangent-space diagnostic (NPU, `--diagnose --no-load`)
 
@@ -216,8 +222,16 @@ Same seed-0 initialisation for every n, so only k0 and the points differ:
   the n=4 lr=0 outcome is being re-run with a deeper line search.
 
 **Ruled out as the mechanism:**
-- "The network's tangent space cannot represent the high-frequency source."
-  At n=4, 1.25% of ||f||² is reachable at 1e-6 versus 0.39% at n=2.
+- Capacity (w256/d4), step count, residual normalization, the lr recipe, and
+  second-order optimization with full collocation — none of them moves n≥4.
+
+**Mechanism (established 2026-12-13):**
+- At matched collocation density the source's tangent-space reachable fraction
+  is 0.170 at n=2 and **0.000** at n=4, so no first- or second-order step has
+  a usable direction. See the density-matched control in `RESULTS.md`.
+- The earlier statement "representation is ruled out" was based on an
+  m=400-vs-m=400 comparison that confounds density with frequency; it is
+  retracted above.
 
 **Do not compare local RTX 5070 timings with NPU timings.** Efficiency claims
 must be same-hardware, same-code.
