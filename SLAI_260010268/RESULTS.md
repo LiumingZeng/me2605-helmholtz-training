@@ -43,7 +43,7 @@ Findings:
 4. The residual–error decoupling persists: at n=8 the training residual is
    0.8% of the source while the test error is 0.34.
 
-Report as a partial success: deformation decomposition is the strongest
+Report as a partial success: domain decomposition is the strongest
 intervention we found, but it is not a solver at this budget, and the
 mechanism's quantitative prediction is not confirmed.
 
