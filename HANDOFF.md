@@ -167,9 +167,14 @@ Corrected run (`run_ngd_fix.sh`, Hammersley points, 20 halvings):
 - The old "n=4 NGD is frozen" result was a six-level-backtracking artefact.
   With 20 levels it escapes the zero solution; accepted lr starts at 1/128 and
   grows to 0.25–0.5 as the quadratic model becomes accurate.
-- **Open question:** n=4 is at 0.788 after 30 steps but the loss is still
-  accelerating down. `run_ngd_long.sh` runs 300 steps (plus a 100-step n=2
-  reference) to decide rescue vs plateau. **Result pending.**
+- **300-step follow-up (n=4, m=400 of 1,760):** the training loss falls 3.3e4×
+  (8.59e4 → 2.57) but the test error bottoms at **0.734 at step 41** and then
+  rises to **0.932** at step 300. So the "escape" is overfitting to 400
+  collocation points, not progress toward the solution. n=2 over the same
+  100 steps improves monotonically to **8.661e-4**.
+- **Open:** `run_ngd_full.sh` repeats n=4 with all 1,760 points for 30 steps.
+  If the test error reaches ~1e-2 the failure was optimization; if it stalls
+  near 0.7 with a small residual the failure is representational. **Pending.**
 
 ### 4.4 Tangent-space diagnostic (NPU, `--diagnose --no-load`)
 
@@ -280,10 +285,10 @@ the baseline's failure boundary?".
    scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
    ```
 2. Submit **one** job:
-   - `SLAI_260010268-ngdlong` → `bash run_ngd_long.sh` (~15 min)
-   - n=4 NGD 300 steps (the main open question) then n=2 NGD 100 steps.
-   - Resume-safe: a finished run is skipped on resubmission.
-3. Paste the log; update `RESULTS.md`.
+   - `SLAI_260010268-ngdfull` → `bash run_ngd_full.sh` (~10 min)
+   - n=4 Gauss–Newton with all 1,760 collocation points, 30 steps.
+   - Decides whether the n≥4 failure is optimization or representation.
+3. Paste the log; update `RESULTS.md`, then start the report.
 4. Write the report:
    - Introduction: high-frequency Helmholtz; spectral bias vs conditioning.
    - Method: DeepXDE baseline, Hammersley, sin/tanh, recipe, NGD.

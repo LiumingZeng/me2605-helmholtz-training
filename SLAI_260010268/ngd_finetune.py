@@ -70,6 +70,13 @@ def parse_args() -> argparse.Namespace:
         "each rejection, so the smallest trial is lr / 2**max_halvings.",
     )
     parser.add_argument(
+        "--save-every",
+        type=int,
+        default=0,
+        help="Write model_ngd.pt and history.csv every N steps so a killed long "
+        "run still leaves a usable partial trajectory. 0 disables.",
+    )
+    parser.add_argument(
         "--diagnose",
         action="store_true",
         help="Do not optimise. Measure how much of the residual the network's "
@@ -357,6 +364,15 @@ def main() -> None:
             f"relL2 {rel:.3e}  lr {trial_lr:.2g}  time {elapsed:.1f}s",
             flush=True,
         )
+        if args.save_every and step % args.save_every == 0:
+            torch.save(model.state_dict(), out_dir / "model_ngd.pt")
+            with open(out_dir / "history.csv", "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(
+                    f, fieldnames=["step", "loss", "rel_l2", "lr_used", "time_s"]
+                )
+                writer.writeheader()
+                writer.writerows(history)
+            print(f"[save] step {step} -> {out_dir}", flush=True)
 
     sync(device)
     rel, _ = evaluate()

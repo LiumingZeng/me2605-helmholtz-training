@@ -8,7 +8,48 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
-## 2026-12-12 — NGD re-run with the correct sampler (NPU, atlas-14)
+## 2026-12-13 — long NGD runs (NPU, 10:19–10:32)
+
+Job `SLAI_260010268-ngdlong`, `bash run_ngd_long.sh`.
+Source log: `receipt-from-trainning-pool/ngdlong.txt`.
+
+### n=4, 300 steps, m=400 of 1,760 collocation points
+
+| step | training loss | test relL2 |
+|---|---|---|
+| 1 | 8.59e4 | 1.000 |
+| 30 | 1.37e4 | 0.788 |
+| 41 | 3.30e3 | **0.734 (minimum)** |
+| 75 | 2.16e2 | 0.877 |
+| 150 | 2.54e1 | 0.918 |
+| 300 | **2.57** | 0.932 |
+
+The training residual falls by a factor of **3.3e4** (rms 293 → 1.6, i.e. 0.5%
+of the source rms) while the test error **rises monotonically after step 41**.
+The network is fitting the PDE residual on 400 points without approximating
+the solution; this is an under-constrained collocation set, not an optimizer
+that cannot descend. It also means the 30-step "n=4 NGD escapes to 0.788"
+result was the early part of an overfitting trajectory, not progress toward
+the solution.
+
+Follow-up running: `run_ngd_full.sh` repeats the experiment with all 1,760
+points (10 per wavelength, the set Adam used) for 30 steps. **Result pending.**
+
+### n=2, 100 steps, m=400
+
+| step | training loss | test relL2 |
+|---|---|---|
+| 1 | 3.95e-2 | 1.781e-3 |
+| 30 | 1.65e-2 | 1.112e-3 |
+| 51 | 1.17e-2 | 1.000e-3 |
+| 100 | 7.06e-3 | **8.661e-4** |
+
+Unlike n=4, the n=2 test error decreases monotonically with the training
+residual — the 400-point objective is consistent with the true solution at
+this frequency. NGD costs ~1.9 s/step versus ~5.6 ms for one Adam step, so it
+is a polish step, not a faster optimizer.
+
+## 2026-12-13 — NGD re-run with the correct sampler (NPU, atlas-14)
 
 Job `SLAI_260010268-ngdfix`, `bash run_ngd_fix.sh`, 17:14–17:20.
 Source log: `receipt-from-trainning-pool/ngdfix.txt`.
