@@ -301,3 +301,10 @@ the baseline's failure boundary?".
 - Keep grid/random results labelled as ablations.
 - Do not delete old results; mark them.
 - The server has no public-key auth and no ControlMaster; use password + scp + website jobs.
+- **Every `.sh` must be LF.** A CRLF script dies with `$'\r': command not found`
+  before running. `.gitattributes` now forces LF for `*.sh`/`*.py`; never edit a
+  shell script through Python's text-mode `write_text()` (it writes CRLF on
+  Windows). Check with:
+  `python -c "from pathlib import Path; print([p for p in Path('.').rglob('*.sh') if b'\r\n' in p.read_bytes()])"`
+  A crashed job can be made CRLF-proof by prefixing the startup command with
+  `sed -i 's/\r$//' <script>.sh &&`.
