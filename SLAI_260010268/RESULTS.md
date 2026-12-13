@@ -8,6 +8,45 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-13 — domain decomposition (PyTorch FBPINN reimplementation)
+
+Job `SLAI_260010268-fbpinn`. Source log:
+`receipt-from-trainning-pool/fbpinn.txt`.
+
+Partition of unity with one small network per subdomain (width 64–128, depth
+3, sin), local coordinates, 5000 Adam steps, lr 5e-3 with cosine, Hammersley
+10 points per wavelength.
+
+| run | n | S | relL2 | total |
+|---|---|---|---|---|
+| control, S=1 | 2 | 1 | **4.072e-3** | 58 s |
+| | 4 | 2 | **0.610** | 336 s |
+| | 4 | 4 | **0.721** | 1164 s |
+| | 8 | 4 | **0.340** | 1203 s |
+
+Baseline reference: n=2 4.07e-3, n=4 1.000, n=8 1.000.
+
+Findings:
+
+1. **The S=1 control reproduces the baseline exactly** (4.072e-3 vs the
+   baseline's 4.071e-3 for seed 0), so any change at S>1 is attributable to
+   the decomposition and not to the implementation.
+2. **Decomposition is the only intervention besides a warm start that
+   improves n>=4 substantially**: 1.000 → 0.610 at n=4, 1.000 → 0.340 at
+   n=8. It does not reach 1e-2 within the same step budget.
+3. **The trend contradicts the "wavelengths per subnetwork" prediction.**
+   At n=4, S=4 gives each window 1 wavelength yet is *worse* than S=2 with 2
+   wavelengths (0.721 vs 0.610); n=8 with S=4 (2 wavelengths per window) is
+   better than both (0.340). The number of wavelengths per subnetwork is
+   therefore not the dominant factor, or 5000 steps shared by 16 networks is
+   not a fair comparison with 4 networks.
+4. The residual–error decoupling persists: at n=8 the training residual is
+   0.8% of the source while the test error is 0.34.
+
+Report as a partial success: deformation decomposition is the strongest
+intervention we found, but it is not a solver at this budget, and the
+mechanism's quantitative prediction is not confirmed.
+
 ## 2026-12-13 — the warm-start diagnostic closes the mechanism
 
 Job `SLAI_260010268-diag2`. Source log:
