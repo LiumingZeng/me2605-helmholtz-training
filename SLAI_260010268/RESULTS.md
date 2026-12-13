@@ -8,6 +8,31 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-13/14 — parallel sweep (partially invalid)
+
+Job `SLAI_260010268-sweepgrid` on atlas-15, two dies in parallel, 80 runs in
+45 minutes (23:18 to 00:03). Source log:
+`receipt-from-trainning-pool/sweepgrid.txt`.
+
+**Bug: the `--lr` flag was not passed to `train.py`**, so all 80 runs used the
+default lr = 1e-3. The lr dimension is therefore invalid (five identical
+rows in the summary) and 64 of the runs are duplicates. The script is fixed
+and a `FORCE=1` rerun is queued.
+
+Two dimensions are still valid because they were varied correctly:
+
+| width | 50 | 100 | 150 | 200 |
+|---|---|---|---|---|
+| n=2 final relL2 (mean of 2 seeds, lr 1e-3) | 0.214 | 0.0185 | **4.19e-3** | 0.030 |
+| n=4 final relL2 | 1.000 | 1.000 | 1.000 | 1.000 |
+
+- At n=2 width 150 is best; width 50 and 200 are both clearly worse, so
+  capacity has a lower and an upper useful bound at this frequency.
+- At n=4 all four widths are exactly 1.000: capacity is not the bottleneck.
+
+Throughput: 80 runs completed in 45 min with two processes pinned to the two
+dies, versus about 75 min serially.
+
 ## 2026-12-13 — domain decomposition (PyTorch FBPINN reimplementation)
 
 Job `SLAI_260010268-fbpinn`. Source log:

@@ -12,6 +12,9 @@
 #   cd /mnt/model/NN_Training/260010268/SLAI_260010268
 #   bash run_sweep_grid.sh
 #
+# FORCE=1 reruns configurations whose runs/<name>/metrics.json already
+# exists. Needed once after fixing the missing --lr flag.
+#
 # 5 lr x 4 width x 2 n x 2 seeds = 80 runs, ~40 min with two dies.
 
 export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
@@ -46,7 +49,7 @@ for n in $NS; do
       for s in $SEEDS; do
         lr_tag=$(printf "%g" "$lr")
         name="sweep_n${n}_lr${lr_tag}_w${w}_seed${s}"
-        if [ -f "runs/$name/metrics.json" ]; then
+        if [ "${FORCE:-0}" != "1" ] && [ -f "runs/$name/metrics.json" ]; then
           continue
         fi
         configs+=("$name|$n|$lr|$w|$s")
@@ -62,7 +65,7 @@ launch() {
   IFS='|' read -r name n lr w s <<< "$spec"
   mkdir -p "runs/$name"
   ASCEND_RT_VISIBLE_DEVICES="$die" python train.py \
-    --n "$n" --activation sin --width "$w" --depth 3 \
+    --n "$n" --activation sin --width "$w" --depth 3 --lr "$lr" \
     --steps 5000 --seed "$s" --sampling hammersley \
     --out "runs/$name" > "logs/sweep/${name}.log" 2>&1
 }
