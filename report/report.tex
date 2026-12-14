@@ -922,7 +922,9 @@ single network & $n=4$, 40 points/$\lambda$ & $\mathbf{0.0701}$ & 78 \\
 single network & $n=8$, 20 points/$\lambda$ & $\mathbf{0.1975}$ & 75 \\
 single network & $n=8$, 40 points/$\lambda$ & $0.1931$ & 232 \\
 single network & $n=8$, $\epsilon=0.05$ & $0.1263$ & 75 \\
-single network & $n=8$, $\epsilon=0.02$ & $\mathbf{0.1026}$ & 75 \\
+single network & $n=8$, $\epsilon=0.02$ & $0.1026$ & 75 \\
+single network & $n=8$, $\epsilon=0.005$ & $\mathbf{0.0997}$ & 75 \\
+single network & $n=4$, $\epsilon=0.005$ & $\mathbf{0.0802}$ & 78 \\
 single network & $n=8$, 20 points/$\lambda$, 15k steps & $0.2022$ & 225 \\
 FBPINN $S=2$ & $n=4$, 20 points/$\lambda$ & 0.868 & 351 \\
 FBPINN $S=4$ & $n=8$, 10 points/$\lambda$ & 0.914 & 1192 \\
@@ -944,10 +946,11 @@ floor is not resolution; it is not capacity either, since width 256 gives
 $0.2151$ and width 256 with depth 4 gives $0.2156$, both slightly worse than
 the width-150 reference. The floor was the smoothing of the preconditioner:
 at $n=8$, $\epsilon k_0^2=253$ flattens exactly the modes with $|\mu|$ below
-that value. Reducing $\epsilon$ to $0.05$ gives $0.1263$ and to $0.02$ gives
-$0.1026$; the grid itself is faithful, since the trained model's
+that value. Reducing $\epsilon$ to $0.05$ gives $0.1263$, to $0.02$ gives
+$0.1026$, and to $0.005$ gives $0.0997$; the improvement saturates below
+$\epsilon\approx0.02$. The grid itself is faithful: the trained model's
 preconditioned residual has ratio $2.26$ to the error at $N=160$ and $2.28$ at
-$N=320$.
+$N=320$. With $\epsilon=0.005$ the single network reaches $0.0802$ at $n=4$.
 
 
 \subsection{Ablation}
@@ -1042,8 +1045,8 @@ its interface structure defeats the preconditioner
 (Section~\ref{sec:precond}). The one combination that works is
 first-layer scaling to leave the plateau, a Dirichlet-preconditioned residual
 to penalise the near-null modes, and 20 points per wavelength so that the
-grid resolves them: $0.0888$ at $n=4$ in 5000 steps, $0.0701$ at 40 points
-per wavelength, and $0.1975$ at $n=8$, where the baseline is still $1.000$
+grid resolves them: $0.0802$ at $n=4$ in 5000 steps, $0.0701$ at 40 points
+per wavelength, and $0.0997$ at $n=8$, where the baseline is still $1.000$
 after 50{,}000.
 
 \paragraph{Practical warning.} A sub-sampled residual loss is not a

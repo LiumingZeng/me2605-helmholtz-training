@@ -8,6 +8,21 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — epsilon saturates below 0.02
+
+Job `SLAI_260010268-eps2`. Source log:
+`receipt-from-trainning-pool/eps2.txt`.
+
+| eps | 0.10 | 0.05 | 0.02 | 0.01 | 0.005 |
+|---|---|---|---|---|---|
+| n=8 | 0.1975 | 0.1263 | 0.1026 | 0.1017 | **0.0997** |
+| n=4 | 0.0888 | -- | 0.0829 | -- | **0.0802** |
+
+The improvement saturates below eps = 0.02. Final single-network numbers:
+**0.0802 at n=4 and 0.0997 at n=8**, both in 5000 steps (78 s and 75 s),
+against 1.000 within the budget and 0.169 only after 30,000 steps at n=4 for
+the baseline.
+
 ## 2026-12-14 — the n=8 floor was the preconditioner smoothing
 
 Job `SLAI_260010268-eps`. Source log:
