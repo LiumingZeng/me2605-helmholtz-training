@@ -941,6 +941,55 @@ and a first-layer scale of 60 gives $0.2009$. Since doubling the points still
 buys 20\% at $n=4$ and only 2\% at $n=8$, the residual error at $n=8$ is more
 likely network capacity (width 150 for eight wavelengths) than resolution.
 
+
+\subsection{Ablation}
+
+The two ingredients were tested separately (Table~\ref{tab:ablation}).
+Neither works alone.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+$n$ & first-layer scale & preconditioner & rel.\ $L^2$ \\
+\midrule
+4 & off & off & $1.000$ \\
+4 & 20 & off & $0.620$ \\
+4 & off & on & $1.000$ \\
+4 & 20 & on & $\mathbf{0.0803/0.0888/0.0923}$ (3 seeds) \\
+\midrule
+8 & off & on & $1.000$ \\
+8 & 40 & off & $0.530$ \\
+8 & 40 & on & $0.198$ \\
+\bottomrule
+\end{tabular}
+\caption{Ablation at 20 points per wavelength and 5000 steps. The
+first-layer scale alone escapes the plateau but converges to a wrong
+solution; the preconditioner alone never escapes; together they reach
+$0.087\pm0.006$ at $n=4$.}
+\label{tab:ablation}
+\end{table}
+
+
+\begin{figure}[h]
+\centering
+\figorbox{figs/fig_ablation.pdf}{0.95\linewidth}
+\caption{Ablation of the two ingredients. The first-layer scale alone leaves
+the plateau but lands on a wrong solution; the preconditioner alone never
+leaves it; only the combination reaches a small error.}
+\label{fig:ablation}
+\end{figure}
+
+The two failures are different. With the preconditioner alone the objective
+is correct (it approximates the $L^2$ error) but the run is still inside the
+plateau: the supervised fit with a normal initialisation needs about
+12{,}000 steps to escape, and this budget is 5{,}000, so the error stays at
+$1.000$. With the first-layer scale alone the network leaves the plateau in
+a few hundred steps, but the plain residual cannot see the near-null modes,
+so it settles at $0.62$. The scale buys the escape and the preconditioner
+selects the solution.
+
 Domain decomposition and preconditioning do not combine. FBPINN alone gives
 $0.610$ at $n=4$ and $0.340$ at $n=8$; with the preconditioned residual it
 gives $0.868$ and $0.914$. The windowed sum produces sharp structure at the

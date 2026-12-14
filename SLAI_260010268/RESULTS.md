@@ -8,6 +8,35 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — ablation: the two ingredients are synergistic
+
+Job `SLAI_260010268-ablation`. Source log:
+`receipt-from-trainning-pool/ablation.txt`.
+
+All runs: grid sampling, 20 points/λ, 5000 steps.
+
+| n | first-layer scale | precondition | relL2 |
+|---|---|---|---|
+| 4 | off | off | 1.000 |
+| 4 | 20 | off | 0.620 |
+| 4 | off | on | **1.000** |
+| 4 | 20 | on | **0.0888 / 0.0923 / 0.0803** (3 seeds) |
+| 8 | off | on | 1.000 |
+| 8 | 40 | off | 0.530 |
+| 8 | 40 | on | 0.198 |
+
+Neither ingredient works alone:
+
+- **Preconditioning alone leaves the run at 1.000.** The objective is now
+  correct, but the network is still inside the plateau; the supervised fit
+  with a normal initialisation needs about 12,000 steps to escape, and this
+  budget is 5,000.
+- **First-layer scaling alone escapes but lands at 0.62.** The plain residual
+  cannot see the near-null modes, so the fast escape converges to a wrong
+  high-frequency solution.
+- Together they reach 0.089 ± 0.006 at n=4 and 0.198 at n=8: one ingredient
+  leaves the plateau, the other selects the right solution.
+
 ## 2026-12-14 — n=8 hits a floor near 0.2
 
 Job `SLAI_260010268-n8ppw40`. Source log:
