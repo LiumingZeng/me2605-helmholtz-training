@@ -60,8 +60,9 @@ shown \emph{not} to separate the two frequencies at initialisation. The
 strongest result is a preconditioned residual: weighting each Dirichlet sine
 mode by $1/|\lambda-k_0^2|$ turns the residual loss into an approximation of
 the error, and with a first-layer scale of 20 and 20 points per wavelength it
-reaches $0.0888$ at $n=4$ in 5000 steps (the baseline needs 30{,}000 for
-$0.169$) and $0.1975$ at $n=8$, where the baseline never leaves $1.000$.
+reaches $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$ over three
+seeds in 5000 steps (the baseline needs 30{,}000 steps for $0.169$ at $n=4$
+and never leaves $1.000$ at $n=8$).
 The \texttt{tanh} failure at $n=2$ is likewise dynamical rather than
 representational. Separately, at $n=2$ a peak learning rate of
 $5\times10^{-3}$ with cosine decay cuts the time to reach $10^{-2}$ from
@@ -106,7 +107,9 @@ class the loss is minimised at $u\equiv0$. The $n=2$ gap between activations
 is a different phenomenon: \texttt{tanh} and $\sin$ have the same
 tangent-space reachability at initialisation, so the \texttt{tanh} failure is
 dynamical rather than representational. Interventions that shorten the
-plateau are a warm start from the $n=2$ solution and domain decomposition.
+plateau are a warm start from the $n=2$ solution and domain decomposition;
+the recipe that solves the problem combines a scaled initialisation with a
+Dirichlet-preconditioned residual and reaches $0.080\pm0.006$ at $n=4$.
 
 Table~\ref{tab:targets} maps the proposal's quantitative targets to the
 outcomes. Three of the four are met; the fourth, reaching $10^{-2}$ at $n=4$,
@@ -139,9 +142,9 @@ to how far the error can be pushed instead.
 \item A diagnosis of the residual loss in terms of the Helmholtz symbol: modes
   near $|k|=k_0$ are almost free, which explains every residual--error
   decoupling in the paper, and a Dirichlet preconditioner that fixes it. With
-  a first-layer scale and 20 points per wavelength it reaches $0.0888$ at
-  $n=4$ in 5000 steps and $0.1975$ at $n=8$, against $1.000$ for the baseline
-  at the same budget.
+  a first-layer scale and 20 points per wavelength it reaches
+  $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$ over three seeds,
+  against $1.000$ for the baseline at the same budget.
 \item A negative result for Gauss--Newton natural-gradient steps: they
   polish a working solution ($1.78\times10^{-3}\to8.7\times10^{-4}$ at
   $n=2$) but cannot create one, and on a sub-sampled residual they produce
@@ -192,16 +195,17 @@ the eigenvalues of $JJ^{\top}$ describe which residual directions a gradient
 step can address. Frequency-aware architectures, from Fourier feature
 mappings~\cite{fourier} to periodic activations~\cite{siren}, are the
 standard remedies. Our experiments put a boundary on when these arguments
-apply: at $n=4$ the tangent kernel is dominated by directions the source does
-not occupy, and adding the frequency to the input (Fourier features) is not
-enough.
+apply: at $n=4$ the residual loss is nearly blind to modes near $|k|=k_0$,
+where the Helmholtz symbol is small, and adding the frequency to the input
+(Fourier features) is not enough.
 
 \paragraph{Helmholtz-specific methods.} Domain decomposition is the most
 direct attack on the frequency problem: FBPINNs~\cite{fbpin} train one small
 network per subdomain, so each sees a lower effective wavenumber. Classical
 shifted-Laplacian preconditioning~\cite{erslang} addresses the same
-indefiniteness from the solver side. Neither is implemented here; both are
-the natural next step.
+indefiniteness from the solver side. We implement both: domain decomposition
+in Section~\ref{sec:fbpinn} and a Dirichlet spectral preconditioner in
+Section~\ref{sec:precond}.
 
 \paragraph{Second-order and natural-gradient methods.} Gauss--Newton and
 natural-gradient updates rescale the parameter space by the curvature of the
@@ -353,7 +357,7 @@ two seeds and never reaches it on the third.
 The same schedule applied at $n=4$ leaves the error at $1.000$ (Section
 \ref{sec:freq}). This is the boundary of the A-type claim: the recipe
 improves the optimisation of a problem that is already learnable, and does
-nothing when the source is absent from the tangent space.
+nothing when the run ends inside the plateau.
 
 \section{The frequency map}
 \label{sec:freq}
@@ -514,7 +518,7 @@ above one: the model has moved, but not towards the solution. The warm
 start behaves differently. Initialised from the converged $n=2$ model, the
 $n=4$ run reduces the error from $1.000$ to $0.63$ within 900 steps and then
 slowly to $0.506$, with the loss falling from $7.9\times10^{4}$ to $3.1\times
-10^{2}$. It is the only run at $n=4$ that is not pinned at $u\equiv0$, and
+10^{2}$. It is the only run in this table that is not pinned at $u\equiv0$, and
 it remains far from a useful solution.
 
 
@@ -735,7 +739,8 @@ this last step is a conjecture, and we flag it as such.
 The $m$-dependence explains a trap. With 400 of 1,760 points the sampled
 source is reachable, so the optimiser reduces the training loss by a factor
 of $3.3\times10^{4}$, while the test error bottoms at $0.734$ and then
-rises to $0.932$. The fit is wrong between the collocation points. Any
+rises to $0.932$. The fit is wrong between the collocation points;
+Section~\ref{sec:precond} identifies the modes that make this possible. Any
 evaluation that looks only at a training-loss curve on a coarse collocation
 set would report this run as the most successful at $n=4$.
 
@@ -818,9 +823,10 @@ optimisation harder, not easier. Third, and most consistent with the
 Gauss--Newton results, the collocation set under-resolves the solution: at
 $n=8$ the training residual is $0.8\%$ of the source while the test error is
 $0.340$, the same residual--error decoupling that appears in
-Section~\ref{sec:mech}. If the third is right, adding collocation points or
-subdomains should help more than adding steps, which is a testable
-prediction and the natural next experiment.
+Section~\ref{sec:mech}. We tested the third prediction: raising the
+collocation density from 20 to 40 points per wavelength changes $0.620$ to
+$0.619$, so under-resolution is not the explanation. The decoupling is the
+near-null-mode blindness of Section~\ref{sec:precond}.
 
 
 \section{A preconditioned residual}
@@ -841,7 +847,8 @@ This is exactly what the fast-escape runs do. A Fourier analysis of the
 trained $n=4$ model shows the target modes $(\pm4,\pm4)$ at amplitude
 $0.24$, together with spurious modes at $(\pm1,\mp4)$ at amplitude $0.09$,
 about 35\% of the target. (The FFT reports cycles per unit length; in the
-sine basis $\sin(\pi k x)$ those are modes $k=8$ and $(k,l)=(2,8)$.) On the $40\times40$ grid the corresponding
+sine basis $\sin(\pi kx)$ the target is mode $k=l=8$ and the spurious peak is
+$(k,l)=(2,8)$.) On the $40\times40$ grid the corresponding
 multipliers are
 
 \begin{table}[h]
@@ -917,41 +924,46 @@ proportional to the error.
 \toprule
 model & configuration & rel.\ $L^2$ & total (s) \\
 \midrule
-single network & $n=4$, 20 points/$\lambda$ & $\mathbf{0.0888}$ & 81 \\
+single network & $n=4$, 20 points/$\lambda$ & $0.0888$ & 81 \\
+single network & $n=4$, $\epsilon=0.005$ & $\mathbf{0.0798\pm0.0059}$ & 78 \\
 single network & $n=4$, 40 points/$\lambda$ & $\mathbf{0.0701}$ & 78 \\
-single network & $n=8$, 20 points/$\lambda$ & $\mathbf{0.1975}$ & 75 \\
-single network & $n=8$, 40 points/$\lambda$ & $0.1931$ & 232 \\
+\midrule
+single network & $n=8$, 20 points/$\lambda$ & $0.1975$ & 75 \\
 single network & $n=8$, $\epsilon=0.05$ & $0.1263$ & 75 \\
 single network & $n=8$, $\epsilon=0.02$ & $0.1026$ & 75 \\
 single network & $n=8$, $\epsilon=0.005$ & $\mathbf{0.1018\pm0.0018}$ & 75 \\
-single network & $n=4$, $\epsilon=0.005$ & $\mathbf{0.0798\pm0.0059}$ & 78 \\
-single network & $n=8$, 20 points/$\lambda$, 15k steps & $0.2022$ & 225 \\
-FBPINN $S=2$ & $n=4$, 20 points/$\lambda$ & 0.868 & 351 \\
-FBPINN $S=4$ & $n=8$, 10 points/$\lambda$ & 0.914 & 1192 \\
+single network & $n=8$, 40 points/$\lambda$ & $0.1931$ & 232 \\
+single network & $n=8$, 15{,}000 steps & $0.2022$ & 225 \\
+\midrule
+FBPINN $S=2$ & $n=4$, 20 points/$\lambda$ & $0.868$ & 351 \\
+FBPINN $S=4$ & $n=8$, 10 points/$\lambda$ & $0.914$ & 1192 \\
 \bottomrule
 \end{tabular}
 \caption{Preconditioned residual with a first-layer scale of 20 ($n=4$) or 40
-($n=8$), 5000 steps. The single network reaches in 5000 steps an error that
-the baseline needs 30{,}000 steps to approach at $n=4$.}
+($n=8$) and 5000 steps, unless stated otherwise. Rows without an explicit
+$\epsilon$ use the default $0.1$. The single network reaches in 5000 steps an
+error that the baseline needs 30{,}000 steps to approach at $n=4$.}
 \label{tab:precond}
 \end{table}
 
-The single-network recipe is the strongest result of the study. At $n=4$ it
-reaches $0.0888$ in 5000 steps and 81\,s, against $0.169$ after 30{,}000
-steps for the baseline. At $n=8$ it reaches $0.1975$ in 5000 steps, where the
-baseline is still exactly $1.000$ after 50{,}000. There the method meets a
-floor: 40 points per wavelength gives $0.1931$, 15{,}000 steps gives $0.2022$
-and a first-layer scale of 60 gives $0.2009$. Doubling the points still buys 20\% at $n=4$ and only 2\% at $n=8$, so the
-floor is not resolution; it is not capacity either, since width 256 gives
-$0.2151$ and width 256 with depth 4 gives $0.2156$, both slightly worse than
-the width-150 reference. The floor was the smoothing of the preconditioner:
-at $n=8$, $\epsilon k_0^2=253$ flattens exactly the modes with $|\mu|$ below
-that value. Reducing $\epsilon$ to $0.05$ gives $0.1263$, to $0.02$ gives
-$0.1026$, and to $0.005$ gives $0.0997$; the improvement saturates below
-$\epsilon\approx0.02$. The grid itself is faithful: the trained model's
-preconditioned residual has ratio $2.26$ to the error at $N=160$ and $2.28$ at
-$N=320$. With $\epsilon=0.005$ the single network reaches $0.0802$ at $n=4$.
+The single-network recipe is the strongest result of the study. At $n=4$ with
+the default smoothing it reaches $0.0888$ in 5000 steps and 81\,s, against
+$0.169$ after 30{,}000 steps for the baseline; with $\epsilon=0.005$ the
+three-seed mean is $0.0798\pm0.0059$. In wall-clock terms the $n=4$ run
+takes 81\,s against 345\,s for the baseline's 30{,}000-step run, at a lower
+error, so the improvement is both in steps and in time.
 
+At $n=8$ the first result was $0.1975$, and it did not move under three
+further increases in effort: 40 points per wavelength gives $0.1931$,
+15{,}000 steps gives $0.2022$, and a first-layer scale of 60 gives $0.2009$.
+Nor is it capacity: width 256 gives $0.2151$ and width 256 with depth 4 gives
+$0.2156$, both slightly worse than the width-150 reference. The floor was the
+smoothing of the preconditioner: at $n=8$, $\epsilon k_0^2=253$ flattens
+exactly the modes with $|\mu|$ below that value. Reducing $\epsilon$ to
+$0.05$ gives $0.1263$, to $0.02$ gives $0.1026$ and to $0.005$ gives
+$0.1018\pm0.0018$; the improvement saturates below $\epsilon\approx0.02$.
+The grid itself is faithful throughout: the trained model's preconditioned
+residual has ratio $2.26$ to the error at $N=160$ and $2.28$ at $N=320$.
 
 \subsection{Ablation}
 
@@ -975,7 +987,8 @@ $n$ & first-layer scale & preconditioner & rel.\ $L^2$ \\
 8 & 40 & on & $0.198$ \\
 \bottomrule
 \end{tabular}
-\caption{Ablation at 20 points per wavelength and 5000 steps. The
+\caption{Ablation at 20 points per wavelength, 5000 steps and the default
+smoothing ($\epsilon=0.1$). The
 first-layer scale alone escapes the plateau but converges to a wrong
 solution; the preconditioner alone never escapes; together they reach
 $0.087\pm0.006$ at $n=4$.}
@@ -1010,16 +1023,16 @@ that lies in the part of the sine basis the grid resolves.
 
 \section{Discussion}
 
-\paragraph{Two failure modes, one symptom.} Every failed run in this paper
-ends at $u\equiv0$, which makes the failures look alike. They are not. The
+\paragraph{Two failure modes, one symptom.} Every failure analysed here ends
+at $u\equiv0$ within the official budget, which makes the failures look
+alike. They are not. The
 \texttt{tanh} failure at $n=2$ has a healthy tangent space (the source
 reachability is the same as with $\sin$), so it is an optimisation
 phenomenon. Within the official budget the $n\ge4$ runs sit at an exact minimum of the
 loss over the low-frequency class, and every optimiser we tried stays there,
 including Gauss--Newton with the full collocation set. Given enough steps the
-$n=4$ run does leave, at step 12{,}000, so the minimum is a plateau and not a
-wall. The warm start shows that this
-is a basin rather than a wall: the same $n=4$ network, started from the $n=2$
+$n=4$ run does leave, at step 12{,}000, so the minimum is a basin rather than a wall: the same $n=4$ network,
+started from the $n=2$
 solution, has a $0.985$ reachable fraction and learns. Reporting only the
 end state would have suggested a single mechanism for both.
 
@@ -1060,7 +1073,8 @@ like a success on a training-loss plot.
   source. Whether the same threshold appears for variable coefficients or
   heterogeneous media is untested.
 \item The A-type result covers $n=2$ only, with three seeds. At $n\ge4$
-  there is no speed-up to measure because the baseline does not learn.
+  the baseline needs 30{,}000 steps to reach an error the recipe reaches in
+  5{,}000, so the comparison is in steps-to-error rather than wall-clock.
 \item The diagnostic is computed in float32; a reachable fraction of
   $0.000$ means ``below $10^{-8}$ relative eigenvalue'', not an exact zero
   in exact arithmetic.
@@ -1090,10 +1104,11 @@ $u\equiv0$, and the network starts in such a class. The plateau is robust to
 learning rate and width (40 configurations, all exactly $1.000$), and the
 tangent kernel stiffens as $k_0^4$, consistent with the growth of the escape
 time. Warm start and domain decomposition shorten the escape to $0.506$ and
-$0.340$ within the official budget. Two explanations did not survive
-measurement: a static tangent-space reachability measure does not separate the
-two frequencies at initialisation, and it rules out a representational account
-of the \texttt{tanh} failure. Inside the regime where training succeeds, a
+$0.340$ within the official budget, and the preconditioned recipe reaches
+$0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$. Two hypotheses did
+not survive measurement: a static tangent-space reachability measure does not
+separate the two frequencies at initialisation, and the same measure rules out
+a representational account of the \texttt{tanh} failure. Inside the regime where training succeeds, a
 simple learning-rate recipe delivers a 30\% reduction in time-to-target.
 \appendix
 \section{Reproduction}
@@ -1150,8 +1165,10 @@ $n$ & configuration & group & final rel.\ $L^2$ & t($10^{-2}$) & total (s) \\
 8 & FBPINN $S=4$ + precondition & precondition & $0.914$ & -- & 1192.4 \\
 \bottomrule
 \end{tabular}
-\caption{Every training run reported in the paper, with final test error,
-time to the $10^{-2}$ threshold and total wall-clock time on the NPU.}
+\caption{Representative runs with final test error, time to the $10^{-2}$
+threshold and total wall-clock time on the NPU. The 80-run learning-rate and
+width sweep, the seven-run ablation, the width, epsilon and seed runs are
+summarised in Sections~\ref{sec:grid}, \ref{sec:precond} and their tables.}
 \label{tab:runs}
 \end{table}
 
