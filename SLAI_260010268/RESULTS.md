@@ -8,6 +8,37 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — preconditioning works for the single network, not for FBPINN
+
+Job `SLAI_260010268-precond`. Source log:
+`receipt-from-trainning-pool/precond.txt`. All runs: 5000 steps, grid
+sampling, Dirichlet preconditioned residual, first-layer scale 20 (n=4) / 40
+(n=8).
+
+| run | relL2 | total |
+|---|---|---|
+| n=4 single, 20 points/λ | **0.0888** | 81 s |
+| n=4 single, 40 points/λ | **0.0701** | 78 s |
+| n=8 single, 20 points/λ | **0.1975** | 75 s |
+| n=4 FBPINN S=2, 20 points/λ | 0.868 | 351 s |
+| n=8 FBPINN S=4, 10 points/λ | 0.914 | 1192 s |
+
+Comparison points: the baseline needs 30,000 steps to reach 0.169 at n=4 and
+never leaves 1.000 at n=8 after 50,000 steps. The single-network
+preconditioned run therefore reaches a better error at n=4 with **6x fewer
+steps**, and at n=8 reaches in 5,000 steps an error the baseline never
+reaches.
+
+**FBPINN plus preconditioning fails** (0.87 at n=4, 0.91 at n=8, against
+0.61 and 0.34 for FBPINN alone). The windowed sum produces sharp interface
+structure; the global sine-basis inverse amplifies those interface
+components and the optimiser is dominated by them. The preconditioner is
+only valid when the error lives in the part of the sine basis that the grid
+resolves.
+
+Combination that works: first-layer scaling (fast escape) + Dirichlet
+preconditioned residual + 20 points per wavelength.
+
 ## 2026-12-14 — preconditioned residual: the near-null modes explained
 
 Job `SLAI_260010268-escape` (source log `escape.txt`) first showed that

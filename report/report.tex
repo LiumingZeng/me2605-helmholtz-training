@@ -53,10 +53,15 @@ low-frequency initialisation is such a class. A $5\times4$ grid of learning
 rates and widths returns exactly $1.000$ in all 40 configurations at $n=4$,
 so the plateau is not a tuning artefact, and the largest eigenvalue of the
 tangent kernel grows as $k_0^4$, which is consistent with the tenfold growth
-of the escape time. Among the interventions, a warm start from the $n=2$
-solution and domain decomposition shorten the escape ($0.506$ and $0.340$
-within the 5{,}000-step budget), while a static tangent-space reachability
-measure is shown \emph{not} to separate the two frequencies at initialisation.
+of the escape time. Among the interventions, a warm start from the $n=2$ solution and domain
+decomposition shorten the escape ($0.506$ and $0.340$ within the
+5{,}000-step budget), while a static tangent-space reachability measure is
+shown \emph{not} to separate the two frequencies at initialisation. The
+strongest result is a preconditioned residual: weighting each Dirichlet sine
+mode by $1/|\lambda-k_0^2|$ turns the residual loss into an approximation of
+the error, and with a first-layer scale of 20 and 20 points per wavelength it
+reaches $0.0888$ at $n=4$ in 5000 steps (the baseline needs 30{,}000 for
+$0.169$) and $0.1975$ at $n=8$, where the baseline never leaves $1.000$.
 The \texttt{tanh} failure at $n=2$ is likewise dynamical rather than
 representational. Separately, at $n=2$ a peak learning rate of
 $5\times10^{-3}$ with cosine decay cuts the time to reach $10^{-2}$ from
@@ -126,6 +131,12 @@ plateau are a warm start from the $n=2$ solution and domain decomposition.
 \item A domain-decomposition implementation whose $S=1$ limit reproduces the
   baseline exactly, and which cuts the $n=4$ and $n=8$ errors from $1.000$ to
   $0.610$ and $0.340$ without solving either.
+\item A diagnosis of the residual loss in terms of the Helmholtz symbol: modes
+  near $|k|=k_0$ are almost free, which explains every residual--error
+  decoupling in the paper, and a Dirichlet preconditioner that fixes it. With
+  a first-layer scale and 20 points per wavelength it reaches $0.0888$ at
+  $n=4$ in 5000 steps and $0.1975$ at $n=8$, against $1.000$ for the baseline
+  at the same budget.
 \item A negative result for Gauss--Newton natural-gradient steps: they
   polish a working solution ($1.78\times10^{-3}\to8.7\times10^{-4}$ at
   $n=2$) but cannot create one, and on a sub-sampled residual they produce
@@ -783,6 +794,126 @@ Section~\ref{sec:mech}. If the third is right, adding collocation points or
 subdomains should help more than adding steps, which is a testable
 prediction and the natural next experiment.
 
+
+\section{A preconditioned residual}
+\label{sec:precond}
+
+\subsection{The residual is blind to modes near $|k|=k_0$}
+
+Expand a function in the sine basis $\sin(\pi k x)\sin(\pi l y)$ of the
+Dirichlet problem. The Helmholtz operator multiplies each mode by
+\begin{equation}
+\mu_{kl}=\lambda_k+\lambda_l-k_0^2,
+\end{equation}
+where $\lambda_k$ are the eigenvalues of the discrete Laplacian. A mode with
+$\mu\approx0$ can be added to the solution with almost no change in the
+residual loss, while changing the solution by its full amplitude.
+
+This is exactly what the fast-escape runs do. A Fourier analysis of the
+trained $n=4$ model shows the target modes $(\pm4,\pm4)$ at amplitude
+$0.24$, together with spurious modes at $(\pm1,\mp4)$ at amplitude $0.09$,
+about 35\% of the target. (The FFT reports cycles per unit length; in the
+sine basis $\sin(\pi k x)$ those are modes $k=8$ and $(k,l)=(2,8)$.) On the $40\times40$ grid the corresponding
+multipliers are
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+mode & $\lambda_k+\lambda_l$ & $\mu$ & residual per unit amplitude \\
+\midrule
+$(8,8)$ target & 1220 & 588 & 1$\times$ \\
+$(2,8)$ observed & $\approx$647 & $\approx$16 & 37$\times$ smaller \\
+$(4,7)$ closest to zero & 627.5 & 4.2 & 141$\times$ smaller \\
+\bottomrule
+\end{tabular}
+\caption{Helmholtz multipliers on the $40\times40$ grid at $n=4$
+($k_0^2=631.7$). Mode labels are sine-basis indices $k$ in $\sin(\pi kx)$.
+Modes near the circle cost a fraction of the target.}
+\label{tab:mu}
+\end{table}
+
+The loss therefore cannot see the spurious modes, which is why the training
+residual falls by three orders of magnitude while the error stalls at
+$0.6$--$0.9$. It also explains why adding collocation points does not help:
+40 points per wavelength gives $0.619$ against $0.620$ at 20.
+
+\subsection{The discrete grid has its own near-null space}
+
+The continuous operator is singular only on the circle $|k|=k_0$. A grid of
+$N\times N$ points has finitely many eigenvalues, and some pairs
+$\lambda_k+\lambda_l$ land very close to $k_0^2$ (4.2 in
+Table~\ref{tab:mu}). The sampled residual is therefore blind to error that
+lives in those directions, even with a perfect preconditioner. Evaluating
+the same trained model on three grids:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+grid & rms(error) & rms(preconditioned residual) & ratio \\
+\midrule
+40 (10 points/$\lambda$) & 0.362 & 0.0082 & 44$\times$ smaller \\
+80 (20 points/$\lambda$) & 0.367 & 0.276 & 1.33$\times$ \\
+256 & 0.371 & 0.272 & 1.36$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{The same model, three grids. On the training grid the
+preconditioned residual underestimates the error by a factor of 44; at 20
+points per wavelength it tracks it.}
+\label{tab:gridprec}
+\end{table}
+
+This is the practical lesson: a preconditioner can only work on a grid that
+resolves the modes it is supposed to penalise.
+
+\subsection{Method}
+
+The preconditioner weights each sine mode by
+$1/\sqrt{\mu_{kl}^2+(\epsilon k_0^2)^2}$ and transforms back. The sine
+transform is implemented as an odd extension followed by an FFT; it matches
+the explicit sine matrix to $10^{-15}$, and on synthetic error fields
+$e=\sin(a\pi x)\sin(b\pi y)$ the recovered norm satisfies
+$\|r_p\|/\|e\|=1.02$--$1.05$. A first attempt with a periodic FFT failed,
+because it ignores the Dirichlet boundary and the recovered residual was not
+proportional to the error.
+
+\subsection{Results}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llcc}
+\toprule
+model & configuration & rel.\ $L^2$ & total (s) \\
+\midrule
+single network & $n=4$, 20 points/$\lambda$ & $\mathbf{0.0888}$ & 81 \\
+single network & $n=4$, 40 points/$\lambda$ & $\mathbf{0.0701}$ & 78 \\
+single network & $n=8$, 20 points/$\lambda$ & $\mathbf{0.1975}$ & 75 \\
+FBPINN $S=2$ & $n=4$, 20 points/$\lambda$ & 0.868 & 351 \\
+FBPINN $S=4$ & $n=8$, 10 points/$\lambda$ & 0.914 & 1192 \\
+\bottomrule
+\end{tabular}
+\caption{Preconditioned residual with a first-layer scale of 20 ($n=4$) or 40
+($n=8$), 5000 steps. The single network reaches in 5000 steps an error that
+the baseline needs 30{,}000 steps to approach at $n=4$.}
+\label{tab:precond}
+\end{table}
+
+The single-network recipe is the strongest result of the study. At $n=4$ it
+reaches $0.0888$ in 5000 steps and 81\,s, against $0.169$ after 30{,}000
+steps for the baseline. At $n=8$ it reaches $0.1975$ in 5000 steps, where the
+baseline is still exactly $1.000$ after 50{,}000.
+
+Domain decomposition and preconditioning do not combine. FBPINN alone gives
+$0.610$ at $n=4$ and $0.340$ at $n=8$; with the preconditioned residual it
+gives $0.868$ and $0.914$. The windowed sum produces sharp structure at the
+interfaces, the global sine-basis inverse amplifies those components, and the
+optimiser is dominated by them. The preconditioner is valid only for error
+that lies in the part of the sine basis the grid resolves.
+
 \section{Discussion}
 
 \paragraph{Two failure modes, one symptom.} Every failed run in this paper
@@ -839,6 +970,9 @@ like a success on a training-loss plot.
 \item The domain-decomposition results are one seed per configuration, from
   our PyTorch reimplementation; the official code is JAX-based and was not
   run on the NPU.
+\item The preconditioner requires a structured grid, so it cannot be combined
+  with the Hammersley sampling used for the baseline, and it does not combine
+  with the windowed model (Section~\ref{sec:precond}).
 \end{itemize}
 
 \section{Conclusion}
@@ -910,6 +1044,11 @@ $n$ & configuration & group & final rel.\ $L^2$ & t($10^{-2}$) & total (s) \\
 8 & FBPINN, $S=4$ & decomposition & $0.340$ & -- & 1203.1 \\
 4 & sin, 30{,}000 steps & long budget & $0.169$ & -- & 344.5 \\
 8 & sin, 50{,}000 steps & long budget & $1.000$ & -- & 568.3 \\
+4 & precondition, scale 20, 20 pts/$\lambda$ & precondition & $0.0888$ & -- & 81.3 \\
+4 & precondition, scale 20, 40 pts/$\lambda$ & precondition & $0.0701$ & -- & 77.5 \\
+8 & precondition, scale 40, 20 pts/$\lambda$ & precondition & $0.1975$ & -- & 75.2 \\
+4 & FBPINN $S=2$ + precondition & precondition & $0.868$ & -- & 350.6 \\
+8 & FBPINN $S=4$ + precondition & precondition & $0.914$ & -- & 1192.4 \\
 \bottomrule
 \end{tabular}
 \caption{Every training run reported in the paper, with final test error,
