@@ -920,7 +920,9 @@ model & configuration & rel.\ $L^2$ & total (s) \\
 single network & $n=4$, 20 points/$\lambda$ & $\mathbf{0.0888}$ & 81 \\
 single network & $n=4$, 40 points/$\lambda$ & $\mathbf{0.0701}$ & 78 \\
 single network & $n=8$, 20 points/$\lambda$ & $\mathbf{0.1975}$ & 75 \\
-single network & $n=8$, 40 points/$\lambda$ & $\mathbf{0.1931}$ & 232 \\
+single network & $n=8$, 40 points/$\lambda$ & $0.1931$ & 232 \\
+single network & $n=8$, $\epsilon=0.05$ & $0.1263$ & 75 \\
+single network & $n=8$, $\epsilon=0.02$ & $\mathbf{0.1026}$ & 75 \\
 single network & $n=8$, 20 points/$\lambda$, 15k steps & $0.2022$ & 225 \\
 FBPINN $S=2$ & $n=4$, 20 points/$\lambda$ & 0.868 & 351 \\
 FBPINN $S=4$ & $n=8$, 10 points/$\lambda$ & 0.914 & 1192 \\
@@ -940,9 +942,12 @@ floor: 40 points per wavelength gives $0.1931$, 15{,}000 steps gives $0.2022$
 and a first-layer scale of 60 gives $0.2009$. Doubling the points still buys 20\% at $n=4$ and only 2\% at $n=8$, so the
 floor is not resolution; it is not capacity either, since width 256 gives
 $0.2151$ and width 256 with depth 4 gives $0.2156$, both slightly worse than
-the width-150 reference. The remaining candidate is the smoothing of the
-preconditioner: at $n=8$, $\epsilon k_0^2=253$, which flattens exactly the
-modes with $|\mu|$ below that value.
+the width-150 reference. The floor was the smoothing of the preconditioner:
+at $n=8$, $\epsilon k_0^2=253$ flattens exactly the modes with $|\mu|$ below
+that value. Reducing $\epsilon$ to $0.05$ gives $0.1263$ and to $0.02$ gives
+$0.1026$; the grid itself is faithful, since the trained model's
+preconditioned residual has ratio $2.26$ to the error at $N=160$ and $2.28$ at
+$N=320$.
 
 
 \subsection{Ablation}

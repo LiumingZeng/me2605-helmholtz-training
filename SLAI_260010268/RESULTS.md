@@ -8,6 +8,25 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — the n=8 floor was the preconditioner smoothing
+
+Job `SLAI_260010268-eps`. Source log:
+`receipt-from-trainning-pool/eps.txt`.
+
+| n | eps 0.10 | eps 0.05 | eps 0.02 |
+|---|---|---|---|
+| 8 | 0.1975 | 0.1263 | **0.1026** |
+| 4 | 0.0888 | -- | 0.0829 |
+
+Grid fidelity of the trained n=8 model (rms of the preconditioned residual
+against rms of the error): N=160 gives 0.0435 vs 0.0981 (ratio 2.26), N=320
+gives 0.0431 vs 0.0984 (ratio 2.28). The grid resolves the error; the residual
+factor of ~2 is the smoothing, and reducing eps recovers most of it.
+
+So the 0.19-0.20 floor was not a wall: it was `eps*k0^2 = 253` at n=8
+flattening exactly the near-null modes. Smaller eps is the next test
+(`run_eps2.sh`).
+
 ## 2026-12-14 — width does not explain the n=8 floor either
 
 Job `SLAI_260010268-width`. Source log:
