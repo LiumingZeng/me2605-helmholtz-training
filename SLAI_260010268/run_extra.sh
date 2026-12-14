@@ -15,9 +15,8 @@
 #   cd /mnt/model/NN_Training/260010268/SLAI_260010268
 #   bash run_extra.sh
 
-export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
 cd /mnt/model/NN_Training/260010268/SLAI_260010268
+source ./env.sh || exit 1
 
 STAMP=$(date +%Y%m%d_%H%M%S)
 mkdir -p logs
@@ -42,31 +41,31 @@ run() {
 # A. ablation seeds ---------------------------------------------------------
 for s in 1 2; do
   run "abl_base_s$s" "runs/abl_n4_base_seed$s/metrics.json" \
-    python train.py --n 4 --activation sin --steps 5000 --seed "$s" \
+    "$PY" train.py --n 4 --activation sin --steps 5000 --seed "$s" \
     --sampling grid --train-per-wavelength 20 --eval-every 500 \
     --out "runs/abl_n4_base_seed$s"
   run "abl_scale_s$s" "runs/abl_n4_scale_seed$s/metrics.json" \
-    python train.py --n 4 --activation sin --steps 5000 --seed "$s" \
+    "$PY" train.py --n 4 --activation sin --steps 5000 --seed "$s" \
     --sampling grid --train-per-wavelength 20 --first-layer-scale 20 \
     --eval-every 500 --out "runs/abl_n4_scale_seed$s"
   run "abl_prec_s$s" "runs/abl_n4_prec_seed$s/metrics.json" \
-    python train.py --n 4 --activation sin --steps 5000 --seed "$s" \
+    "$PY" train.py --n 4 --activation sin --steps 5000 --seed "$s" \
     --sampling grid --train-per-wavelength 20 --precondition \
     --eval-every 500 --out "runs/abl_n4_prec_seed$s"
 done
 
 # B. frequency points -------------------------------------------------------
 run n5_50k runs/n5_sin_ham_50k_seed0/metrics.json \
-  python train.py --n 5 --activation sin --steps 50000 --seed 0 \
+  "$PY" train.py --n 5 --activation sin --steps 50000 --seed 0 \
   --eval-every 1000 --sampling hammersley --out runs/n5_sin_ham_50k_seed0
 
 run n6_50k runs/n6_sin_ham_50k_seed0/metrics.json \
-  python train.py --n 6 --activation sin --steps 50000 --seed 0 \
+  "$PY" train.py --n 6 --activation sin --steps 50000 --seed 0 \
   --eval-every 1000 --sampling hammersley --out runs/n6_sin_ham_50k_seed0
 
 # C. more points ------------------------------------------------------------
 run n4_ppw30 runs/pre_n4_s20_ppw30_eps0005/metrics.json \
-  python train.py --n 4 --activation sin --steps 5000 --seed 0 \
+  "$PY" train.py --n 4 --activation sin --steps 5000 --seed 0 \
   --sampling grid --precondition --precond-eps 0.005 \
   --first-layer-scale 20 --train-per-wavelength 30 --eval-every 500 \
   --out runs/pre_n4_s20_ppw30_eps0005
@@ -74,7 +73,7 @@ run n4_ppw30 runs/pre_n4_s20_ppw30_eps0005/metrics.json \
 # D. FBPINN seeds -----------------------------------------------------------
 for s in 1 2; do
   run "fb_n4_s2_seed$s" "runs/fb_n4_s2_w128_d3_ham_seed$s/metrics.json" \
-    python fbpinn.py --n 4 --subdomains 2 --width 128 --depth 3 \
+    "$PY" fbpinn.py --n 4 --subdomains 2 --width 128 --depth 3 \
     --steps 5000 --lr 5e-3 --scheduler cosine --sampling hammersley --seed "$s" \
     --out "runs/fb_n4_s2_w128_d3_ham_seed$s"
 done
@@ -83,12 +82,12 @@ done
 for spec in "seed0 pre_n4_s20_ppw20" "seed1 abl_n4_both_seed1" "seed2 abl_n4_both_seed2"; do
   set -- $spec
   run "modes_$1" "runs/$2/mode_stats.json" \
-    python mode_stats.py --run "runs/$2" --out "runs/$2/mode_stats.json"
+    "$PY" mode_stats.py --run "runs/$2" --out "runs/$2/mode_stats.json"
 done
 
 echo ""
 echo "=== EXTRA END $(date -Is) ==="
-python - <<'PY' 2>&1 | tee -a "$LOG"
+"$PY" - <<'PY' 2>&1 | tee -a "$LOG"
 import csv
 import json
 from pathlib import Path

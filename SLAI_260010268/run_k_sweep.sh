@@ -12,9 +12,8 @@
 #   cd /mnt/model/NN_Training/260010268/SLAI_260010268
 #   bash run_k_sweep.sh
 
-export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
 cd /mnt/model/NN_Training/260010268/SLAI_260010268
+source ./env.sh || exit 1
 
 STAMP=$(date +%Y%m%d_%H%M%S)
 mkdir -p logs
@@ -40,14 +39,14 @@ for spec in "2 2" "2.5 2p5" "3 3" "3.5 3p5" "4 4"; do
   set -- $spec
   n="$1"; tag="$2"
   run "n${tag}_50k" "runs/n${tag}_sin_ham_50k_seed0/metrics.json" \
-    python train.py --n "$n" --activation sin --steps 50000 --seed 0 \
+    "$PY" train.py --n "$n" --activation sin --steps 50000 --seed 0 \
     --eval-every 1000 --sampling hammersley \
     --out "runs/n${tag}_sin_ham_50k_seed0"
 done
 
 echo ""
 echo "=== K-SWEEP END $(date -Is) ==="
-python - <<'PY' 2>&1 | tee -a "$LOG"
+"$PY" - <<'PY' 2>&1 | tee -a "$LOG"
 import csv
 import json
 from pathlib import Path
