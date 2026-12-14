@@ -8,6 +8,39 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — first-layer scaling: fast escape, wrong solution (local CPU)
+
+Multiplying the first layer's weights after Glorot initialisation
+(SIREN-style omega0), 600-step probe at n=4:
+
+| scale | plateau? | final loss | test relL2 |
+|---|---|---|---|
+| 5 | flat | 9.07e4 | 1.000 |
+| 10 | flat | 9.07e4 | 1.000 |
+| 20 | escapes in <400 steps | 9.59e3 | 0.646 |
+
+Longer runs at n=4:
+
+| scale | ppw | steps | final loss | test relL2 |
+|---|---|---|---|---|
+| 20 | 10 | 5,000 | 229 | 0.725 |
+| 30 | 10 | 3,000 | 187 | 0.828 |
+| 40 | 10 | 3,000 | 10.9 | 0.955 |
+| 20 | 20 | 5,000 | 403 | 0.621 |
+
+**The plateau is escapable**: scale 20 leaves it in under 400 steps, against
+12,000 for the baseline. But the faster escape lands on a wrong
+high-frequency solution: the training loss falls two to three orders of
+magnitude while the test error stalls at 0.6-0.9. This is the same
+residual-error decoupling seen with Gauss-Newton on 400 points and with
+Fourier features. There is a threshold between scale 10 (no effect) and
+scale 20 (escape).
+
+Conclusion: escape speed and solution accuracy are separate obstacles. A
+fast escape exposes the discretisation limit. `run_escape.sh` crosses the
+first-layer scale with collocation density (20/40 points per wavelength at
+n=4, 10/20 at n=8) to test whether the two together reach a solution.
+
 ## 2026-12-14 — the failure is a plateau, not a wall
 
 Job `SLAI_260010268-long`. Source log:

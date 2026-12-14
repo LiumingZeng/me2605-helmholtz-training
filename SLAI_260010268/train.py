@@ -363,6 +363,13 @@ def parse_args() -> argparse.Namespace:
         help="Multiply the network output by this constant (useful at high n).",
     )
     parser.add_argument(
+        "--first-layer-scale",
+        type=float,
+        default=1.0,
+        help="Multiply the first layer's weights after init, giving the "
+        "initial features a higher frequency (SIREN-style omega0).",
+    )
+    parser.add_argument(
         "--init-from",
         default=None,
         help="Load a model.pt checkpoint before training (curriculum).",
@@ -460,6 +467,10 @@ def main() -> None:
     net = make_net(
         args.width, args.depth, args.activation, in_dim=in_dim
     ).to(device)
+    if args.first_layer_scale != 1.0:
+        with torch.no_grad():
+            net[0].weight.mul_(args.first_layer_scale)
+        print(f"[init] first-layer weights scaled by {args.first_layer_scale}")
     hard = not args.soft_boundary
     if args.fourier_features:
         model = FourierHardModel(
