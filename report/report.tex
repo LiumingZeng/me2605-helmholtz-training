@@ -920,6 +920,8 @@ model & configuration & rel.\ $L^2$ & total (s) \\
 single network & $n=4$, 20 points/$\lambda$ & $\mathbf{0.0888}$ & 81 \\
 single network & $n=4$, 40 points/$\lambda$ & $\mathbf{0.0701}$ & 78 \\
 single network & $n=8$, 20 points/$\lambda$ & $\mathbf{0.1975}$ & 75 \\
+single network & $n=8$, 40 points/$\lambda$ & $\mathbf{0.1931}$ & 232 \\
+single network & $n=8$, 20 points/$\lambda$, 15k steps & $0.2022$ & 225 \\
 FBPINN $S=2$ & $n=4$, 20 points/$\lambda$ & 0.868 & 351 \\
 FBPINN $S=4$ & $n=8$, 10 points/$\lambda$ & 0.914 & 1192 \\
 \bottomrule
@@ -933,7 +935,11 @@ the baseline needs 30{,}000 steps to approach at $n=4$.}
 The single-network recipe is the strongest result of the study. At $n=4$ it
 reaches $0.0888$ in 5000 steps and 81\,s, against $0.169$ after 30{,}000
 steps for the baseline. At $n=8$ it reaches $0.1975$ in 5000 steps, where the
-baseline is still exactly $1.000$ after 50{,}000.
+baseline is still exactly $1.000$ after 50{,}000. There the method meets a
+floor: 40 points per wavelength gives $0.1931$, 15{,}000 steps gives $0.2022$
+and a first-layer scale of 60 gives $0.2009$. Since doubling the points still
+buys 20\% at $n=4$ and only 2\% at $n=8$, the residual error at $n=8$ is more
+likely network capacity (width 150 for eight wavelengths) than resolution.
 
 Domain decomposition and preconditioning do not combine. FBPINN alone gives
 $0.610$ at $n=4$ and $0.340$ at $n=8$; with the preconditioned residual it

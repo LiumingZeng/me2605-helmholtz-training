@@ -8,6 +8,24 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — n=8 hits a floor near 0.2
+
+Job `SLAI_260010268-n8ppw40`. Source log:
+`receipt-from-trainning-pool/n8ppw40.txt`.
+
+| configuration | relL2 |
+|---|---|
+| 20 points/λ, 5k steps (previous best) | 0.1975 |
+| **40 points/λ, 5k steps** | **0.1931** |
+| 20 points/λ, **15k steps** | 0.2022 |
+| 40 points/λ, first-layer scale 60 | 0.2009 |
+
+Neither more collocation points (2% better), more steps (slightly worse), nor
+a larger first-layer scale moves the error below 0.19. At n=4 doubling the
+points still helps by 20% (0.0888 to 0.0701); at n=8 it does not, which points
+to network capacity (width 150, depth 3 for eight wavelengths) rather than
+resolution. A width test at n=8 is the natural next experiment.
+
 ## 2026-12-14 — preconditioning works for the single network, not for FBPINN
 
 Job `SLAI_260010268-precond`. Source log:
