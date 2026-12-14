@@ -108,6 +108,11 @@ tangent-space reachability at initialisation, so the \texttt{tanh} failure is
 dynamical rather than representational. Interventions that shorten the
 plateau are a warm start from the $n=2$ solution and domain decomposition.
 
+Table~\ref{tab:targets} maps the proposal's quantitative targets to the
+outcomes. Three of the four are met; the fourth, reaching $10^{-2}$ at $n=4$,
+is not, and the largest part of the paper is devoted to understanding why and
+to how far the error can be pushed instead.
+
 \paragraph{Contributions.}
 \begin{itemize}
 \item A faithful reproduction of the official benchmark, audited against
@@ -143,6 +148,27 @@ plateau are a warm start from the $n=2$ solution and domain decomposition.
   overfitting that looks like progress.
 \end{itemize}
 
+
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+Proposal target & Outcome & Status \\
+\midrule
+$\ge10\%$ faster time-to-$10^{-2}$ at $n=2$ & 30.0\% mean, every seed $\ge$10\% & met \\
+Reach $5.60\times10^{-3}$ within 47.0\,s & $4.40\times10^{-3}$ in 39.3\,s & met \\
+Reach $10^{-2}$ within 32.3\,s & 30.8\,s mean (35.0\,s on one seed) & met on average \\
+Reach $10^{-2}$ at $n=4$ & best $0.0701$; $1.000\to0.070$ in 5000 steps & \textbf{not met} \\
+\bottomrule
+\end{tabular}
+\caption{Proposal targets against outcomes. The last row is the one target
+that was not reached; Section~\ref{sec:freq} explains why the benchmark is a
+plateau and Section~\ref{sec:precond} gives the intervention that comes
+closest.}
+\label{tab:targets}
+\end{table}
 
 \section{Related work}
 
