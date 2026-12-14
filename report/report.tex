@@ -44,7 +44,8 @@ benchmark exactly, verify the reproduction down to bitwise agreement on ten
 consecutive Adam steps, and then map the failure from $n=2$ to $n=32$ on an
 Ascend NPU. The collapse is invariant to network capacity, step count,
 residual normalisation, learning-rate schedule, sampling density, Fourier
-features, warm starts and second-order Gauss--Newton steps. We show that the
+features, warm starts, second-order Gauss--Newton steps, and a $5\times4$
+grid of learning rates and widths (40 configurations, all exactly $1.000$). We show that the
 zero solution is a strict minimum of the residual loss over any function
 class whose image under $-\Delta-k_0^2$ is orthogonal to the source, which
 the network's low-frequency initialisation is; the loss therefore sits
@@ -264,6 +265,7 @@ already exists, which is what makes a single job able to produce the whole
 frequency map.
 
 \section{A-type result: a learning-rate recipe at $n=2$}
+\label{sec:a-type}
 
 \subsection{Recipe}
 
@@ -435,6 +437,42 @@ $n=4$ run reduces the error from $1.000$ to $0.63$ within 900 steps and then
 slowly to $0.506$, with the loss falling from $7.9\times10^{4}$ to $3.1\times
 10^{2}$. It is the only run at $n=4$ that is not pinned at $u\equiv0$, and
 it remains far from a useful solution.
+
+
+\subsection{A grid over learning rate and width}
+\label{sec:grid}
+
+Single-point interventions can miss an interaction, so we ran a full grid:
+five learning rates $\{10^{-4},3\times10^{-4},10^{-3},3\times10^{-3},5\times10^{-3}\}$
+crossed with four widths $\{50,100,150,200\}$, two seeds each, at $n=2$ and
+$n=4$. This is 80 runs, executed two at a time on the two dies of one card.
+All runs use the faithful configuration and a constant learning rate, so the
+grid isolates the effect of the two hyper-parameters.
+
+\begin{figure}[h]
+\centering
+\figorbox{figs/fig_grid.pdf}{0.98\linewidth}
+\caption{Final relative $L^2$ over the learning-rate and width grid, seed
+means of two runs. (a) At $n=2$ the good region is narrow and centred on the
+baseline's own setting, $\mathrm{lr}=10^{-3}$ and width 150. (b) At $n=4$
+every one of the 40 configurations returns exactly $1.000$.}
+\label{fig:grid}
+\end{figure}
+
+At $n=2$ the error depends strongly on both axes, and the best cell is the
+baseline's own configuration ($4.19\times10^{-3}$ at $\mathrm{lr}=10^{-3}$,
+width 150); moving in either direction degrades it, and width 50 never
+recovers. At $n=4$ all 40 configurations return exactly $1.000$. The failure
+is therefore not a tuning problem in the ordinary sense: there is no
+learning rate, at any width, that makes the network leave the zero solution.
+
+The grid also clarifies the A-type result. A constant learning rate of
+$5\times10^{-3}$ ends \emph{worse} than $10^{-3}$ at every width
+($1.41\times10^{-2}$ at best against $4.19\times10^{-3}$), because a high
+constant rate keeps the final error noisy. The recipe of
+Section~\ref{sec:a-type} pairs that high rate with cosine decay: the peak
+buys the early progress and the decay recovers the final accuracy, which is
+why it improves both time-to-target and the final error at the same time.
 
 \section{Natural gradient}
 

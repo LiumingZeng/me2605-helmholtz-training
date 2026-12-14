@@ -8,6 +8,40 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — parallel sweep, corrected rerun
+
+Job `SLAI_260010268-sweepgrid` with `FORCE=1` after fixing the missing
+`--lr` flag. 80 runs, two dies in parallel, 45 minutes (07:11 to 07:55).
+Source log: `receipt-from-trainning-pool/sweepgird2.txt`.
+
+Final relative L2, mean of two seeds, constant learning rate:
+
+| lr \ width | 50 | 100 | 150 | 200 |
+|---|---|---|---|---|
+| 1e-4 | 0.677 | 0.527 | 0.457 | 0.393 |
+| 3e-4 | 0.513 | 0.341 | 0.168 | 0.0610 |
+| **1e-3** | 0.214 | 0.0185 | **0.00419** | 0.0300 |
+| 3e-3 | 0.0208 | 0.00689 | 0.0332 | 0.00976 |
+| 5e-3 | 0.0194 | 0.0199 | 0.0512 | 0.0141 |
+
+At n=4 every one of the 40 configurations returns exactly 1.000.
+
+Findings:
+
+1. **At n=2 the good region is narrow and centred on the baseline's own
+   setting**: lr 1e-3 with width 150 gives the best final error (4.19e-3);
+   width 50 never recovers, and both larger and smaller lr degrade it.
+2. **At n=4 the failure is independent of both hyper-parameters**: 40
+   configurations, zero exceptions. This is much stronger evidence than the
+   single-point interventions.
+3. A constant lr of 5e-3 ends *worse* than 1e-3 (1.41e-2 at best versus
+   4.19e-3). The A-type recipe pairs 5e-3 with cosine decay: the peak buys
+   speed and the decay recovers final accuracy. Constant high lr gets
+   neither.
+
+Throughput: 80 runs in 45 minutes with both dies busy, about half the
+serial time.
+
 ## 2026-12-13/14 — parallel sweep (partially invalid)
 
 Job `SLAI_260010268-sweepgrid` on atlas-15, two dies in parallel, 80 runs in
