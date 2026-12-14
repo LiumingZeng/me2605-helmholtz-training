@@ -140,9 +140,10 @@ text(X2, 55.0, W, 23, [
     "So adding points does not help, and no learning rate or width does either.",
 ], size=19, space_after=7)
 
-picture("fig_grid-1.png", X2 + 0.5, 67, 26)
+picture("fig_mu-1.png", X2 + 0.5, 66.5, 26)
 text(X2, 79.0, W, 4,
-     ["5 learning rates × 4 widths at n = 4: all 40 configurations return 1.000."],
+     ["Modes near the circle cost a fraction of the target, so the loss barely sees "
+      "them. At n = 4, all 40 learning-rate and width configurations still return 1.000."],
      size=17, color=GREY)
 
 # ---------------------------------------------------------------- column 3
