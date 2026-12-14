@@ -206,6 +206,50 @@ def pde_residual(u: torch.Tensor, x: torch.Tensor, k0: float) -> torch.Tensor:
     return -(u_xx + u_yy) - k0**2 * u - f
 
 
+def _dst1(x: torch.Tensor, dim: int, n: int) -> torch.Tensor:
+    """DST-I along one dimension via the odd extension and an FFT."""
+    shape = list(x.shape)
+    y = x.new_zeros(shape[:dim] + [2 * (n + 1)] + shape[dim + 1:])
+    idx = [slice(None)] * x.dim()
+    idx[dim] = slice(1, n + 1)
+    y[tuple(idx)] = x
+    idx[dim] = slice(n + 2, 2 * n + 2)
+    y[tuple(idx)] = -torch.flip(x, [dim])
+    out = torch.fft.fft(y, dim=dim)
+    idx[dim] = slice(1, n + 1)
+    return -out.imag[tuple(idx)] / 2.0
+
+
+def _idst1(x: torch.Tensor, dim: int, n: int) -> torch.Tensor:
+    return _dst1(x, dim, n) * (2.0 / (n + 1))
+
+
+def precondition_residual(
+    residual: torch.Tensor, n_grid: int, k0: float, eps_rel: float
+) -> torch.Tensor:
+    """Dirichlet preconditioner: weight residual modes by 1/|lambda - k0^2|.
+
+    The residual is defined on the interior of an n_grid x n_grid grid (the
+    boundary rows and columns are dropped, because the hard ansatz fixes u=0
+    there).  The discrete Dirichlet Laplacian is diagonalised by the sine
+    transform, so A^{-1} r is a spectral multiplier in that basis; since
+    A^{-1} r = u - u*, the weighted loss approximates the L2 error and
+    penalises the near-null modes that the plain residual misses.
+    """
+    n = n_grid - 2                      # interior points per dimension
+    grid = residual.reshape(n_grid, n_grid)[1:-1, 1:-1]
+    h = 1.0 / (n + 1)
+    lam = 4.0 / h**2 * torch.sin(
+        math.pi * (torch.arange(1, n + 1, device=residual.device)) / (2 * (n + 1))
+    ) ** 2
+    mu = lam[:, None] + lam[None, :] - k0**2
+    weight = 1.0 / torch.sqrt(mu**2 + (eps_rel * k0**2) ** 2)
+    # DST along both axes, multiply, inverse DST
+    coef = _dst1(_dst1(grid, 0, n), 1, n)
+    out = _idst1(_idst1(weight * coef, 1, n), 0, n)
+    return out.reshape(-1, 1)
+
+
 def grid_points(n: int, device: torch.device) -> torch.Tensor:
     x = torch.linspace(0.0, 1.0, n, device=device)
     xx, yy = torch.meshgrid(x, x, indexing="ij")
@@ -363,6 +407,18 @@ def parse_args() -> argparse.Namespace:
         help="Multiply the network output by this constant (useful at high n).",
     )
     parser.add_argument(
+        "--precondition",
+        action="store_true",
+        help="Weight the residual by 1/|k^2-k0^2| in Fourier space. Requires "
+        "--sampling grid so that the collocation points form an N x N grid.",
+    )
+    parser.add_argument(
+        "--precond-eps",
+        type=float,
+        default=0.1,
+        help="Relative smoothing of the preconditioner on the circle.",
+    )
+    parser.add_argument(
         "--first-layer-scale",
         type=float,
         default=1.0,
@@ -439,6 +495,8 @@ def main() -> None:
     n_train = args.train_per_wavelength * args.n
     n_test = args.test_per_wavelength * args.n
 
+    if args.precondition and args.sampling != "grid":
+        raise SystemExit("--precondition requires --sampling grid (N x N grid).")
     if args.sampling == "hammersley":
         domain_points = hammersley_points(n_train**2, device)
         bc_points = hammersley_boundary_points(4 * n_train, device)
@@ -506,6 +564,10 @@ def main() -> None:
         residual = pde_residual(u, train_points, k0)
         if args.normalize_residual:
             residual = residual / (k0**2)
+        if args.precondition:
+            residual = precondition_residual(
+                residual, n_train, k0, args.precond_eps
+            )
         loss = torch.mean(residual**2)
         if boundary is not None:
             u_b = model(boundary)

@@ -33,6 +33,7 @@ import torch.nn as nn
 
 from train import (
     make_net,
+    precondition_residual,
     pde_residual,
     relative_l2,
     seed_everything,
@@ -131,6 +132,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--train-per-wavelength", type=int, default=10)
     p.add_argument("--test-per-wavelength", type=int, default=30)
     p.add_argument("--sampling", choices=["grid", "hammersley"], default="hammersley")
+    p.add_argument("--precondition", action="store_true",
+                   help="Dirichlet-preconditioned residual loss (needs a grid).")
+    p.add_argument("--precond-eps", type=float, default=0.1)
+    p.add_argument("--first-layer-scale", type=float, default=1.0,
+                   help="Scale every subnetwork's first layer after init.")
     p.add_argument("--global-coords", action="store_true",
                    help="Give every subnetwork the global x instead of local xi.")
     p.add_argument("--out", default=None)
@@ -144,6 +150,8 @@ def main() -> None:
 
     n_train = args.train_per_wavelength * args.n
     n_test = args.test_per_wavelength * args.n
+    if args.precondition and args.sampling != "grid":
+        raise SystemExit("--precondition requires --sampling grid")
     if args.sampling == "hammersley":
         from train import hammersley_boundary_points
 
@@ -177,6 +185,11 @@ def main() -> None:
         args.overlap,
         local_coords=not args.global_coords,
     ).to(device)
+    if args.first_layer_scale != 1.0:
+        with torch.no_grad():
+            for sub in net.nets:
+                sub[0].weight.mul_(args.first_layer_scale)
+        print(f"[init] first-layer weights scaled by {args.first_layer_scale}")
     n_params = sum(p.numel() for p in net.parameters())
 
     out_dir = Path(
@@ -201,6 +214,8 @@ def main() -> None:
         opt.zero_grad(set_to_none=True)
         u = net(train_points)
         r = pde_residual(u, train_points, k0)
+        if args.precondition:
+            r = precondition_residual(r, n_train, k0, args.precond_eps)
         loss = torch.mean(r**2)
         loss.backward()
         opt.step()

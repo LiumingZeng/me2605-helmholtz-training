@@ -8,6 +8,56 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — preconditioned residual: the near-null modes explained
+
+Job `SLAI_260010268-escape` (source log `escape.txt`) first showed that
+adding collocation points does **not** remove the spurious modes:
+
+| run | relL2 |
+|---|---|
+| n=4, first-layer scale 20, 20 points/λ | 0.620 |
+| n=4, first-layer scale 20, **40 points/λ** | **0.619** |
+| n=8, scale 40, 10 points/λ | 0.523 |
+| n=8, scale 40, 20 points/λ | 0.512 |
+
+### Diagnosis
+
+FFT of the trained n=4 models: the dominant modes are exactly the target
+(±4,±4), but there are spurious modes at (±1,∓4) with 35% of the amplitude.
+The Helmholtz symbol at (1,4) is k0² − |k|² = 16 − 17 = −1, against −16 at
+(4,4), so those modes are almost free in the residual loss while carrying a
+large share of the error. This is the near-null space of the indefinite
+operator, and it explains every residual-error decoupling in this project.
+
+Adding points does not help because the near-null modes are a property of the
+operator, not of the sampling. On a **10 point/λ grid the discrete operator
+has its own near-null space**: for the same trained model,
+
+| grid | rms(error) | rms(preconditioned residual) |
+|---|---|---|
+| 40 (10 pts/λ) | 0.362 | **0.0082** (44× smaller) |
+| 80 (20 pts/λ) | 0.367 | 0.276 (1.33×) |
+| 256 | 0.371 | 0.272 (1.36×) |
+
+### The fix: Dirichlet preconditioner on a resolved grid
+
+`precondition_residual` weights each sine-transform mode by
+1/|lambda_k + lambda_l − k0²| (smoothed by eps). The transform is verified
+against the explicit sine matrix (1e-15) and against synthetic errors
+(‖r_p‖/‖e‖ = 1.02–1.05). Periodic FFT failed first because it ignores the
+Dirichlet boundary; the sine basis fixes that.
+
+Training results, local CPU:
+
+| configuration | steps | relL2 |
+|---|---|---|
+| n=4, scale 20, precondition, **10 pts/λ** | 5,000 | 0.744 |
+| n=4, scale 20, precondition, **20 pts/λ** | **2,000** | **0.126** |
+
+With the resolved grid the loss tracks the error and the run converges
+roughly 15× faster than the 30,000-step plateau: 0.126 at 2,000 steps, still
+falling. `run_precond.sh` takes this to n=8 and to domain decomposition.
+
 ## 2026-12-14 — first-layer scaling: fast escape, wrong solution (local CPU)
 
 Multiplying the first layer's weights after Glorot initialisation
