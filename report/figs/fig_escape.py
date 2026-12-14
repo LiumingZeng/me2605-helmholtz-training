@@ -1,14 +1,10 @@
 #!/usr/bin/env python
-"""Escape curves: relative L2 against training step for n=2, 4, 8.
+"""Escape step against frequency at the official sampling, 50,000-step runs.
 
-The n=4 and n=8 series are parsed from the job log; the n=2 series comes
-from the run artifacts.
+"Loss decreases at" is the first logged step (every 1,000) with rel. L2 < 0.999.
+Values from the sweep-extra job summary table B (2026-12-14).
 """
 
-from __future__ import annotations
-
-import csv
-import re
 from pathlib import Path
 
 import matplotlib
@@ -17,16 +13,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent
-LOG = ROOT.parent / "receipt-from-trainning-pool" / "long2.txt"
 
 plt.rcParams.update(
     {
         "font.family": "serif",
         "font.size": 8,
         "axes.labelsize": 8,
-        "legend.fontsize": 7,
+        "legend.fontsize": 6.5,
         "xtick.labelsize": 7,
         "ytick.labelsize": 7,
         "axes.spines.top": False,
@@ -39,51 +33,36 @@ plt.rcParams.update(
 )
 
 NAVY = "#1F3A5F"
-TEAL = "#2A9D8F"
 ORANGE = "#E76F51"
 GREY = "#8D99AE"
 
 
-def parse(path: Path) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    series: dict[str, list[tuple[int, float]]] = {}
-    current = None
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        m = re.match(r"#{5,}\s+(\w+)\s+START", line)
-        if m:
-            current = m.group(1)
-            series.setdefault(current, [])
-            continue
-        m = re.match(r"step\s+(\d+)\s+loss\s+[\d.e+-]+\s+relL2\s+([\d.e+-]+)", line)
-        if m and current:
-            series[current].append((int(m.group(1)), float(m.group(2))))
-    return {k: (np.array([s for s, _ in v]), np.array([r for _, r in v]))
-            for k, v in series.items()}
-
-
 def main() -> None:
-    data = parse(LOG)
+    ns = np.array([2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0])
+    esc = np.array([1000, 2000, 2000, 4000, 12000, 25000, 28000])
+    res = np.array([False, True, False, False, False, True, False])
+
     fig, ax = plt.subplots(figsize=(3.6, 2.5))
-
-    n2 = list(csv.DictReader(
-        (ROOT / "remote_runs" / "n2_sin_ham_lr1e-3_seed0" / "history.csv").open()))
-    ax.semilogy([int(r["step"]) for r in n2], [float(r["rel_l2"]) for r in n2],
-                color=TEAL, lw=1.2, label=r"$n=2$")
-
-    for key, color, label in (("n4_30k", NAVY, r"$n=4$"),
-                              ("n8_50k", ORANGE, r"$n=8$")):
-        if key in data:
-            s, r = data[key]
-            ax.semilogy(s, r, color=color, lw=1.2, label=label)
-
-    ax.axvline(5000, color=GREY, ls="--", lw=0.8)
-    ax.text(5400, 2.2, "official\nbudget", color=GREY, fontsize=6.5)
-    ax.set_xlabel("Adam step")
-    ax.set_ylabel(r"relative $L^2$ error")
-    ax.set_xlim(0, 50000)
-    ax.set_ylim(5e-4, 3)
-    ax.legend(frameon=False, loc="lower left")
+    ax.semilogy(ns, esc, "-", color=NAVY, lw=1.2, zorder=2)
+    ax.semilogy(ns[~res], esc[~res], "o", color=NAVY, ms=4.5, zorder=3)
+    ax.semilogy(ns[res], esc[res], "o", mfc="white", mec=ORANGE, mew=1.4,
+                ms=5, zorder=3, label="resonant")
+    ax.semilogy([8], [50000], "^", mfc="white", mec=NAVY, mew=1.4, ms=6,
+                zorder=3)
+    ax.annotate("still 1.000\nat 50,000", xy=(8, 50000), xytext=(8.0, 37000),
+                fontsize=6.5, color=NAVY, ha="center", va="top")
+    ax.axhline(5000, color=GREY, ls="--", lw=0.8)
+    ax.text(7.95, 5400, "official budget", fontsize=6.5, color=GREY,
+            ha="right", va="bottom")
+    ax.set_xlabel("wavelengths across the domain, $n$")
+    ax.set_ylabel("steps until the loss\ndecreases")
+    ax.set_xlim(1.8, 8.6)
+    ax.set_ylim(600, 120000)
+    ax.set_xticks([2, 2.5, 3, 3.5, 4, 5, 6, 8],
+                  ["2", "2.5", "3", "3.5", "4", "5", "6", "8"])
+    ax.legend(frameon=False, loc="upper left")
     fig.savefig(OUT / "fig_escape.pdf")
-    print("wrote fig_escape.pdf; series:", {k: len(v[0]) for k, v in data.items()})
+    print("wrote fig_escape.pdf")
 
 
 if __name__ == "__main__":

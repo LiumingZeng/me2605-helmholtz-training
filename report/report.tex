@@ -43,10 +43,11 @@ more. We reproduce the benchmark exactly, down to bitwise agreement on ten
 consecutive Adam steps, and show that the collapse is a plateau rather than a
 wall: at $n=4$ the training loss holds its $u\equiv0$ value for the first
 11{,}000 steps, escapes at step 12{,}000, and reaches a relative error of
-$0.169$ by step 30{,}000; at $n=8$ it is still flat after 50{,}000 steps. The
-escape time grows about tenfold per frequency doubling (about 1{,}200 steps
-at $n=2$, 12{,}000 at $n=4$, more than 50{,}000 at $n=8$), so the official
-5{,}000-step budget ends inside the plateau. We explain the plateau exactly:
+$0.169$ by step 30{,}000 ($0.040$ by 50{,}000); at $n=8$ it is still flat
+after 50{,}000 steps. The escape time grows about tenfold per frequency
+doubling (1{,}000 steps at $n=2$, 12{,}000 at $n=4$, 28{,}000 at $n=6$, more
+than 50{,}000 at $n=8$), so the official 5{,}000-step budget ends inside the
+plateau. We explain the plateau exactly:
 over any function class whose image under $-\Delta-k_0^2$ is orthogonal to
 the source the residual loss is minimised by $u\equiv0$, and the network's
 low-frequency initialisation is such a class. A $5\times4$ grid of learning
@@ -138,7 +139,7 @@ to how far the error can be pushed instead.
   $n=2$ on the same hardware, with every seed above the 10\% target.
 \item A domain-decomposition implementation whose $S=1$ limit reproduces the
   baseline exactly, and which cuts the $n=4$ and $n=8$ errors from $1.000$ to
-  $0.610$ and $0.340$ without solving either.
+  $0.602$ and $0.340$ without solving either.
 \item A diagnosis of the residual loss in terms of the Helmholtz symbol: modes
   near $|k|=k_0$ are almost free, which explains every residual--error
   decoupling in the paper, and a Dirichlet preconditioner that fixes it. With
@@ -163,7 +164,7 @@ Proposal target & Outcome & Status \\
 $\ge10\%$ faster time-to-$10^{-2}$ at $n=2$ & 30.0\% mean, every seed $\ge$10\% & met \\
 Reach $5.60\times10^{-3}$ within 47.0\,s & $4.40\times10^{-3}$ in 39.3\,s & met \\
 Reach $10^{-2}$ within 32.3\,s & 30.8\,s mean (35.0\,s on one seed) & met on average \\
-Reach $10^{-2}$ at $n=4$ & best $0.0701$; $1.000\to0.070$ in 5000 steps & \textbf{not met} \\
+Reach $10^{-2}$ at $n=4$ & best $0.0699$; $1.000\to0.070$ in 5000 steps & \textbf{not met} \\
 \bottomrule
 \end{tabular}
 \caption{Proposal targets against outcomes. The last row is the one target
@@ -410,58 +411,78 @@ escape (Table~\ref{tab:long} and Figure~\ref{fig:escape}).
 \small
 \begin{tabular}{lccc}
 \toprule
-$n$ & steps run & escape at & final rel.\ $L^2$ \\
+$n$ & steps run & loss decreases at & final rel.\ $L^2$ \\
 \midrule
-2 & 5{,}000 & $\approx$1{,}200 & $4.07\times10^{-3}$ \\
-4 & 30{,}000 & 12{,}000 & $0.169$ (still falling) \\
+2 & 50{,}000 & 1{,}000 & $1.03\times10^{-2}$ \\
+2.5 & 50{,}000 & 2{,}000 & $2.68\times10^{-2}$$^\ast$ \\
+3 & 50{,}000 & 2{,}000 & $1.28\times10^{-2}$ \\
+3.5 & 50{,}000 & 4{,}000 & $0.473$ \\
+4 & 50{,}000 & 12{,}000 & $3.99\times10^{-2}$ \\
 5 & 50{,}000 & 25{,}000 & $1.238$ (min.\ $0.741$)$^\dagger$ \\
+6 & 50{,}000 & 28{,}000 & $0.502$ \\
 8 & 50{,}000 & not reached & $1.000$ \\
 \bottomrule
 \end{tabular}
-\caption{Escape times. The $n=2$ escape is from a supervised fit of the exact
-solution (Section~\ref{sec:mech}); the other rows are the PDE loss itself.
-$^\dagger$$n=5$ is a resonant frequency: the Dirichlet problem has a
-two-parameter family of solutions, so the distance to $u^\star$ is not a
-convergence measure (text below).}
+\caption{Escape times at the official sampling (10 points per wavelength,
+Hammersley, 50{,}000 steps). ``Loss decreases at'' is the first logged step
+(evaluations every 1{,}000) with rel.\ $L^2<0.999$; the zero solution scores
+$1.000$. $^\ast$$n=2.5$ and $^\dagger$$n=5$ are resonant: $k_0^2$ is an
+eigenvalue of $-\Delta$ and the solution is not unique, so the distance to
+$u^\star$ is not a convergence measure there (text below).}
 \label{tab:long}
 \end{table}
 
 \begin{figure}[h]
 \centering
 \figorbox{figs/fig_escape.pdf}{0.62\linewidth}
-\caption{Relative $L^2$ against training step. The dashed line marks the
-official 5{,}000-step budget. At $n=4$ the run is flat for 11{,}000 steps and
-then escapes; at $n=8$ it is still flat at 50{,}000.}
+\caption{Steps until the loss starts decreasing (first logged step with
+rel.\ $L^2<0.999$, log scale), one 50{,}000-step run per frequency at the
+official sampling. The dashed line marks the official 5{,}000-step budget.
+Open orange: resonant frequencies ($n=2.5$, $5$); open triangle: still flat
+at 50{,}000.}
 \label{fig:escape}
 \end{figure}
 
-At $n=4$ the loss is exactly $9.070\times10^{4}$ for the first 11{,}000
-steps, falls to $1.65\times10^{3}$ by step 14{,}000, and reaches $0.169$ by
-step 30{,}000, still decreasing. At $n=8$ nothing happens for 50{,}000 steps.
-At $n=5$ the loss holds its zero-solution value $2.256\times10^{5}$ until
-step 24{,}000 and starts to decrease at 25{,}000. This frequency is resonant:
-$k_0^2=100\pi^2$ is an eigenvalue of $-\Delta$ on $[0,1]^2$ because
-$6^2+8^2=10^2$, so the kernel of $-\Delta-k_0^2$ is spanned by
-$\sin(6\pi x)\sin(8\pi y)$ and $\sin(8\pi x)\sin(6\pi y)$, and the Dirichlet
+The sweep measures the escape at the official sampling for eight frequencies
+at a common 50{,}000-step budget. The first logged step (evaluations every
+1{,}000) at which the relative error falls below 0.999 is 1{,}000 for $n=2$,
+2{,}000 for $n=2.5$ and $3$, 4{,}000 for $n=3.5$, 12{,}000 for $n=4$,
+25{,}000 for $n=5$, 28{,}000 for $n=6$, and not reached within 50{,}000 for
+$n=8$. At $n=4$ the loss is exactly $9.070\times10^{4}$ for the first 11{,}000
+steps, falls to $1.65\times10^{3}$ by step 14{,}000, reaches $0.169$ by step
+30{,}000 and $3.99\times10^{-2}$ by step 50{,}000; at $n=8$ nothing happens
+for 50{,}000 steps.
+
+The measured doublings support the tenfold-per-doubling estimate:
+$1{,}000\to12{,}000$ for $n=2\to4$ ($\times12$) and $2{,}000\to28{,}000$ for
+$n=3\to6$ ($\times14$); the $n=4\to8$ doubling is censored at 50{,}000
+($>4.2\times$). This is the quantitative form of the failure: the official
+5{,}000-step budget ends inside the plateau at $n=4$ and an order of magnitude
+short at $n=8$.
+
+The final errors separate three outcomes. At 50{,}000 steps $n=2$, $2.5$ and
+$3$ reach $1.0$--$2.7\times10^{-2}$ and $n=4$ reaches $3.99\times10^{-2}$;
+$n=3.5$ and $n=6$ leave the plateau but stall at $0.473$ and $0.502$; $n=8$
+is still at $1.000$. Two frequencies are resonant: $n=2.5$ ($3^2+4^2=5^2$) and
+$n=5$ ($6^2+8^2=10^2$). At $n=5$ the kernel of $-\Delta-k_0^2$ contains
+$\sin(6\pi x)\sin(8\pi y)$ and $\sin(8\pi x)\sin(6\pi y)$, so the Dirichlet
 problem has the two-parameter family of solutions
 $u^\star+a\sin(6\pi x)\sin(8\pi y)+b\sin(8\pi x)\sin(6\pi y)$. The run
 reflects this non-uniqueness: the loss falls to $77.9$, $3.5\times10^{-4}$ of
 its initial value, while the distance to the prescribed $u^\star$ falls only
-to $0.741$ at step 26{,}000 and then rises to $1.238$ at step 50{,}000. This
-is the exact limit of the near-null-mode blindness of
+to $0.741$ at step 26{,}000 and then rises to $1.238$ at step 50{,}000. At
+$n=2.5$ the final distance is $2.68\times10^{-2}$, small, but the problem is
+still non-unique. This is the exact limit of the near-null-mode blindness of
 Section~\ref{sec:precond}. We therefore do not interpret the $n=5$ run as a
-training failure, and the main frequency set $n=2,4,8,16,32$ is free of
-resonances (a power of two is not a sum of two positive squares).
+training failure; the main frequency set $n=2,4,8,16,32$ is free of
+resonances (a power of two is not a sum of two positive squares), as are the
+$n=3,3.5,6$ sweep points.
+
 A supervised fit of the exact solution, a different objective with the same
 network and optimiser, shows the same structure and puts the escape at about
 step 1{,}200 for $n=2$ and 12{,}000 for $n=4$
 (Section~\ref{sec:mech}), which confirms that the plateau belongs to the
 optimisation rather than to the PDE residual.
-
-The escape time grows by roughly a factor of ten per doubling of the
-frequency. This is the quantitative form of the failure: the official
-5{,}000-step budget ends inside the plateau at $n=4$ and an order of
-magnitude short at $n=8$.
 
 \section{Interventions}
 \label{sec:interventions}
@@ -803,14 +824,16 @@ implementation.
 $n$ & $S$ & rel.\ $L^2$ & total (s) & baseline & note \\
 \midrule
 2 & 1 & $\mathbf{4.072\times10^{-3}}$ & 58 & $4.071\times10^{-3}$ & control \\
-4 & 2 & $0.610$ & 336 & $1.000$ & 2 wavelengths per window \\
+4 & 2 & $0.602\pm0.007$ & 336 & $1.000$ & 2 wavelengths per window \\
 4 & 4 & $0.721$ & 1164 & $1.000$ & 1 wavelength per window \\
 8 & 4 & $\mathbf{0.340}$ & 1203 & $1.000$ & 2 wavelengths per window \\
 \bottomrule
 \end{tabular}
 \caption{Domain decomposition. The $S=1$ row reproduces the baseline exactly,
-which validates the reimplementation. At $n\ge4$ the decomposition reduces
-the error by a factor of 1.4 to 3 but does not reach a solution.}
+which validates the reimplementation. The $n=4$, $S=2$ row is three seeds
+($0.610/0.596/0.602$); the other rows are one seed. At $n\ge4$ the
+decomposition reduces the error by a factor of 1.4 to 3 but does not reach a
+solution.}
 \label{tab:fbpinn}
 \end{table}
 
@@ -819,8 +842,8 @@ budget, though Section~\ref{sec:precond} improves it further.
 The comparison that matters is with the plateau of
 Section~\ref{sec:freq}: the single network at $n=8$ is still flat after
 50{,}000 steps, while the decomposed model reaches $0.340$ in 5{,}000. At
-$n=4$ the decomposed error is $0.610$ in 5{,}000 steps, against $1.000$ at
-the same budget and $0.169$ only after 30{,}000. Decomposition shortens the
+$n=4$ the decomposed error is $0.602\pm0.007$ in 5{,}000 steps, against
+$1.000$ at the same budget and $0.169$ only after 30{,}000. Decomposition shortens the
 escape. It does not reach $10^{-2}$ within this budget, and it costs $S^2$
 forward passes per step, so it is not a wall-clock win either.
 
@@ -830,7 +853,7 @@ If the escape time were controlled only by the number of wavelengths a
 subnetwork must represent, fewer wavelengths per window should be better.
 The data contradict that ordering. At $n=4$, $S=4$ leaves one
 wavelength per window yet is worse than $S=2$ with two wavelengths ($0.721$
-versus $0.610$), while $n=8$ with $S=4$ and two wavelengths per window is
+versus $0.602$), while $n=8$ with $S=4$ and two wavelengths per window is
 better than both ($0.340$). The number of wavelengths per subnetwork is
 therefore not the dominant factor at this budget.
 
@@ -867,7 +890,10 @@ trained $n=4$ model shows the target modes $(\pm4,\pm4)$ at amplitude
 $0.24$, together with spurious modes at $(\pm1,\mp4)$ at amplitude $0.09$,
 about 35\% of the target. (The FFT reports cycles per unit length; in the
 sine basis $\sin(\pi kx)$ the target is mode $k=l=8$ and the spurious peak is
-$(k,l)=(2,8)$.) On the $40\times40$ grid the corresponding
+$(k,l)=(2,8)$.) In the three recipe checkpoints of
+Section~\ref{sec:precond} the same spurious mode is 3.6\%, 4.5\% and 2.8\% of
+the target (three seeds): the preconditioner suppresses it by an order of
+magnitude. On the $40\times40$ grid the corresponding
 multipliers are
 
 \begin{table}[h]
@@ -946,7 +972,8 @@ model & configuration & rel.\ $L^2$ & total (s) \\
 \midrule
 single network & $n=4$, 20 points/$\lambda$ & $0.0888$ & 81 \\
 single network & $n=4$, $\epsilon=0.005$ & $\mathbf{0.0798\pm0.0059}$ & 78 \\
-single network & $n=4$, 40 points/$\lambda$ & $\mathbf{0.0701}$ & 78 \\
+single network & $n=4$, 30 points/$\lambda$ & $\mathbf{0.0699}$ & 71 \\
+single network & $n=4$, 40 points/$\lambda$ & $0.0701$ & 78 \\
 \midrule
 single network & $n=8$, 20 points/$\lambda$ & $0.1975$ & 75 \\
 single network & $n=8$, $\epsilon=0.05$ & $0.1263$ & 75 \\
@@ -969,7 +996,10 @@ error that the baseline needs 30{,}000 steps to approach at $n=4$.}
 The single-network recipe is the strongest result of the study. At $n=4$ with
 the default smoothing it reaches $0.0888$ in 5000 steps and 81\,s, against
 $0.169$ after 30{,}000 steps for the baseline; with $\epsilon=0.005$ the
-three-seed mean is $0.0798\pm0.0059$. In wall-clock terms the $n=4$ run
+three-seed mean is $0.0798\pm0.0059$. More collocation points give a small
+further gain at $n=4$: 30 points per wavelength with $\epsilon=0.005$
+reaches $0.0699$ in 71\,s and 40 points reaches $0.0701$ in 78\,s (one seed
+each). In wall-clock terms the $n=4$ run
 takes about 80\,s (78--81\,s across the settings) against 345\,s for the
 baseline's 30{,}000-step run, at a lower
 error, so the improvement is both in steps and in time.
@@ -1037,7 +1067,8 @@ so it settles at $0.607\pm0.017$ (three seeds, range $0.588$--$0.619$). The
 scale buys the escape and the preconditioner selects the solution.
 
 Domain decomposition and preconditioning do not combine. FBPINN alone gives
-$0.610$ at $n=4$ and $0.340$ at $n=8$; with the preconditioned residual it
+$0.602\pm0.007$ at $n=4$ (three seeds) and $0.340$ at $n=8$; with the
+preconditioned residual it
 gives $0.868$ and $0.914$. The windowed sum produces sharp structure at the
 interfaces, the global sine-basis inverse amplifies those components, and the
 optimiser is dominated by them. The preconditioner is valid only for error
@@ -1075,12 +1106,12 @@ the layers behind it still have to synthesise it, and the run converges to a
 wrong solution (Table~\ref{tab:interventions}). A warm start from the
 converged $n=2$ solution raises the reachable fraction at the same $n$ and
 $m$ from $0.0000$ to $0.9849$ and reaches $0.506$. Domain decomposition
-localises the residual and reaches $0.610$ at $n=4$ and $0.340$ at $n=8$, but
+localises the residual and reaches $0.602$ at $n=4$ and $0.340$ at $n=8$, but
 its interface structure defeats the preconditioner
 (Section~\ref{sec:precond}). The one combination that works is
 first-layer scaling to leave the plateau, a Dirichlet-preconditioned residual
 to penalise the near-null modes, and 20 points per wavelength so that the
-grid resolves them: $0.080\pm0.006$ at $n=4$ in 5000 steps, $0.0701$ at 40
+grid resolves them: $0.080\pm0.006$ at $n=4$ in 5000 steps, $0.0699$ at 30
 points per wavelength, and $0.102\pm0.002$ at $n=8$, where the baseline is
 still $1.000$ after 50{,}000.
 
@@ -1102,9 +1133,9 @@ like a success on a training-loss plot.
   in exact arithmetic.
 \item The Gauss--Newton implementation is a proof of concept: the Jacobian
   is assembled row by row and the solve falls back to the CPU on the NPU.
-\item The domain-decomposition results are one seed per configuration, from
-  our PyTorch reimplementation; the official code is JAX-based and was not
-  run on the NPU.
+\item The domain-decomposition results are three seeds for $n=4$, $S=2$ and
+  one seed for the other configurations, from our PyTorch reimplementation;
+  the official code is JAX-based and was not run on the NPU.
 \item The preconditioner requires a structured grid, so it cannot be combined
   with the Hammersley sampling used for the baseline, and it does not combine
   with the windowed model (Section~\ref{sec:precond}).
@@ -1114,11 +1145,13 @@ like a success on a training-loss plot.
 
 The DeepXDE Helmholtz benchmark trains at two wavelengths and appears to fail
 at four. We showed that this is a plateau, not a wall: at $n=4$ the loss
-holds exactly its $u\equiv0$ value for 11{,}000 steps, escapes at 12{,}000 and
-reaches $0.169$ by 30{,}000, while $n=8$ is still flat after 50{,}000. The
-escape time grows about tenfold per frequency doubling, so the official
-5{,}000-step budget ends inside the plateau at $n=4$ and an order of
-magnitude short at $n=8$.
+holds exactly its $u\equiv0$ value for 11{,}000 steps, escapes at 12{,}000,
+reaches $0.169$ by 30{,}000 and $0.040$ by 50{,}000, while $n=8$ is still flat
+after 50{,}000. Across a sweep of eight frequencies the escape step grows
+about tenfold per doubling ($1{,}000$ steps at $n=2$, $12{,}000$ at $n=4$,
+$28{,}000$ at $n=6$; not reached at $n=8$), so the official 5{,}000-step
+budget ends inside the plateau at $n=4$ and an order of magnitude short at
+$n=8$.
 
 We also explained the plateau: over any function class whose image under
 $-\Delta-k_0^2$ is orthogonal to the source the residual loss is minimised by
@@ -1175,12 +1208,13 @@ $n$ & configuration & group & final rel.\ $L^2$ & t($10^{-2}$) & total (s) \\
 32 & sin & faithful & $1.000$ & -- & 221.3 \\
 32 & sin, normalised residual & stress & $1.000$ & -- & 220.1 \\
 2 & FBPINN, $S=1$ & control & $4.07\times10^{-3}$ & 47.9 & 58.3 \\
-4 & FBPINN, $S=2$ & decomposition & $0.610$ & -- & 336.2 \\
+4 & FBPINN, $S=2$ & decomposition & $0.602$ & -- & 336.2 \\
 4 & FBPINN, $S=4$ & decomposition & $0.721$ & -- & 1164.1 \\
 8 & FBPINN, $S=4$ & decomposition & $0.340$ & -- & 1203.1 \\
 4 & sin, 30{,}000 steps & long budget & $0.169$ & -- & 344.5 \\
 8 & sin, 50{,}000 steps & long budget & $1.000$ & -- & 568.3 \\
 4 & precondition, scale 20, 20 pts/$\lambda$ & precondition & $0.0888$ & -- & 81.3 \\
+4 & precondition, scale 20, 30 pts/$\lambda$ & precondition & $0.0699$ & -- & 71.0 \\
 4 & precondition, scale 20, 40 pts/$\lambda$ & precondition & $0.0701$ & -- & 77.5 \\
 8 & precondition, scale 40, 20 pts/$\lambda$ & precondition & $0.1975$ & -- & 75.2 \\
 4 & FBPINN $S=2$ + precondition & precondition & $0.868$ & -- & 350.6 \\

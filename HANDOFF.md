@@ -9,17 +9,17 @@ the baseline or reuse numbers from the chat.
 
 ## 0. Where we are, in one paragraph
 
-The `SLAI_260010268-sweep-extra` job is **still running** and its log is
-arriving in pieces. What the user pasted (`receipt-from-trainning-pool/sweep-extra.txt`)
-is the **last ~32 KB** of the job output (the site's tail): it contains the
-complete 3-seed ablation and the complete n=5 50k run, then n=6 at step 9,000.
-**The k-sweep head is not in the file** (no `=== K-SWEEP END` line); its
-results have to come from `runs/n*_sin_ham_50k_seed0` (scp) or the log head.
-Report + poster have been updated and re-rendered for the ablation seeds
-(audit #20), the audit items #13/#15/#17/#18, and the n=5 result. Remaining:
-k-sweep points (n=2, 2.5, 3, 3.5, 4 at 50k), n=6, 30 pts/λ, FBPINN seeds,
-mode statistics → then the escape figure/table/scaling sentence, the mode-stat
-range, the FBPINN limitation and the ≈80 s/30 ppw Table 1 rows.
+**The experiment campaign is complete.** `SLAI_260010268-sweep-extra` exited
+0 at 17:24:58 (`training-receipt-final.json`). The pasted log tail
+(`final (2).txt`) carries the full summary tables A–E, including the k-sweep
+table B (n = 2 … 8 at 50k) — only the per-step curves for n = 2, 2.5, 3, 3.5,
+4 are in the truncated head. Report and poster are updated with all final
+numbers: full escape sweep (Table 5, Fig. 3, poster obstacle chart and bullet),
+30 pts/λ = 0.0699, FBPINN n=4 3 seeds 0.602 ± 0.007, spurious 2.8–4.5% over
+3 recipe seeds, ablation 3 seeds, audit items #13–#21. The poster PDF
+(`D:\ME2603FinalProject\ME2605_poster_helmholtz.pdf`) is rendered from the
+HTML pipeline. Nothing is pending unless the full ksweep curves are wanted
+for an extra curve figure (scp `logs/ksweep_*.log`).
 
 ---
 

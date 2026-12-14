@@ -8,6 +8,41 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — sweep-extra job finished (final log summary)
+
+Job `SLAI_260010268-sweep-extra` exited 0 at 17:24:58
+(`training-receipt-final.json`, log tail `final (2).txt`). The complete
+summary tables A–E are in the tail; only the per-step curves of n = 2, 2.5,
+3, 3.5, 4 are in the truncated head.
+
+**B. Frequency sweep, 50,000 steps, 10 pts/λ Hammersley** ("loss<1 at step" =
+first logged step with relL2 < 0.999):
+
+| n | loss<1 at step | final relL2 |
+|---|---|---|
+| 2 | 1,000 | 1.028e-2 |
+| 2.5 | 2,000 | 2.675e-2 (resonant) |
+| 3 | 2,000 | 1.283e-2 |
+| 3.5 | 4,000 | 0.4734 |
+| 4 | 12,000 | 3.992e-2 |
+| 5 | 25,000 | 1.238 (resonant) |
+| 6 | 28,000 | 0.5020 |
+| 8 | never | 1.000 |
+
+Doubling pairs: n=2→4 ×12; n=2.5→5 ×12.5 (both resonant); n=3→6 ×14;
+n=4→8 >×4.2 (censored at 50k). Supports the ≈10× per doubling estimate.
+At 50k: n=2..3 reach 1.0–2.7e-2; n=4 0.0399; n=3.5 and 6 stall at 0.473 and
+0.502; n=5 resonant 1.238; n=8 still 1.000.
+
+**C. n=4, 30 pts/λ, ε=0.005: 0.06991** (71 s) — best single-network result,
+just below 0.0701 at 40 pts/λ.
+
+**D. FBPINN n=4 S=2, 3 seeds: 0.6096 / 0.5957 / 0.6021 → 0.602 ± 0.007.**
+
+**E. Spurious mode (−4,1) relative to target in the recipe checkpoints:**
+seed0 3.59%, seed1 4.47%, seed2 2.84% (range 2.8–4.5%). (The 35% figure in the
+report belongs to the fast-escape / scale-only model, not the recipe.)
+
 ## 2026-12-14 — ablation seeds and n=5 at 50k (partial sweep-extra log)
 
 Job `SLAI_260010268-sweep-extra`, log
