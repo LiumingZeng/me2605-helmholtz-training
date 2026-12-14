@@ -1,402 +1,247 @@
 # ME2605 Helmholtz Project — Handoff / Status
 
-**Last updated:** 2026-12-12  
-**If you are Claude resuming this project after a context compaction: read this file
-first, then `SLAI_260010268/RESULTS.md`, then `SLAI_260010268/README.md`.**  
-Do not re-derive the baseline or re-use old chat claims; the status below is the source of truth.
+**Last updated:** 2026-12-14 (late)  
+**If you are Claude resuming after a context compaction: read this file first, then
+`SLAI_260010268/RESULTS.md`.** The status below is the source of truth; do not re-derive
+the baseline or reuse numbers from the chat.
 
 ---
 
-## 1. Project goal
+## 0. Where we are, in one paragraph
 
-- ME2605 final project: high-frequency Helmholtz PINN.
-- Type B (mechanism) + A-style ≥10% speed validation.
-- Proposal: `proposal/proposal.pdf` / `proposal/proposal.tex`.
-- Report: 10–20 pages, Week 14.
-- Core question: why does `tanh` fail at n=2 while `sin` works, and why do both
-  collapse for n≥4? What training interventions help?
-
----
-
-## 2. Hardware and working method
-
-### NPU environment
-
-- SLAI cluster, Ascend 910, **1 card = 2 dies** per job.
-- CANN **8.3.RC1**, Python **3.9.9**, `torch 2.8.0+cpu`, `torch_npu 2.8.0`.
-- `ASCEND_RT_VISIBLE_DEVICES=8,9` for a 1-card job.
-- `torch.linalg.solve` falls back to CPU on NPU for the 400×400 NGD system; fine.
-
-### SSH
-
-- `ssh SLAI_260010268` (password only).
-- Server **does not accept public keys**; ControlMaster is reset. Do not attempt
-  key-only or multiplexed login. The dedicated key exists but is unused.
-- Never use `sudo`.
-
-### Workflow
-
-1. Edit local repo: `D:\ME2603FinalProject\me2605-helmholtz-training`.
-2. Upload:
-   ```powershell
-   cd D:\ME2603FinalProject\me2605-helmholtz-training
-   scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
-   ```
-3. Submit a job on the SLAI website:
-   - **Job name:** `SLAI_260010268-<tag>`
-   - **Physical cards:** `1 cards (2 die)`
-   - **Startup command:**
-     ```bash
-     cd /mnt/model/NN_Training/260010268/SLAI_260010268
-     bash run_<tag>.sh
-     ```
-4. Paste the job log back into the session.
-5. Add the result to `SLAI_260010268/RESULTS.md`.
-
-Only write under `/mnt/model/NN_Training/260010268/`. Do not touch other users' folders.
+The project is finished except for the last two experiment batches, which were
+submitted and are running/awaiting a log. The **report is written and compiled**
+(`report/report.pdf`, 17 pages), the **poster is built** from an HTML template
+(`D:\ME2603FinalProject\ME2605_poster_helmholtz.pdf`, 900×1200 mm), and the repo is
+pushed (`github.com/LiumingZeng/me2605-helmholtz-training`). What remains:
+(1) paste in the ksweep + extra results, (2) update the affected numbers/claims in
+report + poster, (3) re-render the poster, (4) commit.
 
 ---
 
-## 3. Baseline definition (critical)
+## 1. Project definition
 
-The baseline is the **official DeepXDE** `Helmholtz_Dirichlet_2d.py`:
+- ME2605 final project, **type B mechanism study + A-style ≥10% speed-up**.
+- Task: the official DeepXDE 2D Helmholtz benchmark, `-Δu - k0²u = f` on [0,1]²,
+  `u=0` on the boundary, `k0 = 2πn`, exact `u = sin(k0x)sin(k0y)`.
+- Baseline: `[2,150,150,150,1]` sin network, hard boundary factor, 10 points per
+  wavelength, 5000 Adam steps at lr 1e-3, **Hammersley** sampling.
+- Hardware: one **Ascend 910** card (2 dies), CANN 8.3.RC1, Python 3.9.9,
+  torch 2.8.0+cpu, torch_npu 2.8.0.
 
-- Domain `[0,1]^2`; exact solution `u = sin(k0 x) sin(k0 y)`, `k0 = 2*pi*n`.
-- Source `f = k0^2 sin(k0 x) sin(k0 y)`; Dirichlet `u=0`.
-- Hard constraint `x(1-x)y(1-y)`.
-- Network `[2,150,150,150,1]`, `sin` activation, **Glorot uniform**.
-- 5000 Adam steps, lr `1e-3`.
-- 10 points per wavelength; DeepXDE default sampling is **Hammersley**, not
-  grid and not pseudo-random.
-- `num_domain = (10n)^2`, `num_boundary = 4*(10n)`, `num_test = (30n)^2`.
+---
 
-### Official DeepXDE numerical validation
+## 2. Canonical results (use these)
 
-Run locally on an RTX 5070 **for numerical validation only** (not efficiency):
+### A-type, n = 2 (3 seeds, same NPU)
 
-| n | official DeepXDE final relL2 | time |
+| | time to 10⁻² | final rel. L² |
 |---|---|---|
-| 2 | **1.15e-3** | 80.3 s |
-| 4 | **1.00** (loss 9.07e4 constant) | 54.5 s |
+| baseline, lr 1e-3 | 44.0 s | 4.40e-3 |
+| recipe, peak 5e-3 + cosine | **30.8 s (−30.0%)** | **1.84e-3** |
 
-Our PyTorch Hammersley port: n=2 **1.97e-3**, n=4 **1.00**.
+Per-seed reductions 34.7 / 14.1 / 39.4% (every seed ≥ 10%).
 
-### Implementation audit vs official DeepXDE
+### Frequency map at the official 5,000 steps
 
-| item | result |
-|---|---|
-| Hammersley domain points (n=400/1600/3600) | maxdiff **0.0** |
-| Hammersley boundary points (n=80/160) | maxdiff **0.0** |
-| Initial weights (DeepXDE FNN vs our net, seed 0) | maxdiff **0.0** |
-| Initial PDE residual / loss | maxdiff 7e-9; loss **5207.9756** both |
-| 10 consecutive Adam steps | parameter maxdiff **0.0** (bitwise) |
+n=2: 4.40e-3. **n = 4, 8, 16, 32: exactly 1.000** (the zero solution).
 
-Conclusion: the implementation is **algorithmically faithful**. The 5000-step
-n=2 trajectory differs (1.15e-3 official vs 5.84e-3 port) because long GPU
-runs diverge numerically (the official run does not enable deterministic
-kernels; our script does). This is not an implementation mismatch.
+### Long runs (the plateau)
 
-**n≥4 collapse is confirmed in the official DeepXDE code (n=4).**
-
-Official wrapper: `D:\ME2603FinalProject\deepxde_validation\official_deepxde_helmholtz.py`.
-
----
-
-## 4. Valid results to use
-
-### 4.1 A-type result — Hammersley, same NPU, 3 seeds, n=2
-
-| seed | baseline t(1e-2) | recipe t(1e-2) | baseline final | recipe final |
-|---|---|---|---|---|
-| 0 | 45.17 s | 29.49 s | 4.072e-3 | 1.505e-3 |
-| 1 | 40.72 s | 35.00 s | 4.317e-3 | 2.466e-3 |
-| 2 | 46.13 s | 27.96 s | 4.805e-3 | 1.540e-3 |
-| **mean** | **44.0 s** | **30.8 s** | **4.40e-3** | **1.84e-3** |
-
-- Recipe = peak lr `5e-3` + cosine decay, 5000 steps.
-- Time-to-1e-2 improves by **30.0%** on average; per-seed **34.7% / 14.1% /
-  39.4%**, all ≥10%.
-- Time to baseline final 4.40e-3: recipe **39.3 s**; baseline first reaches it
-  at 51.9 s / 54.9 s (seed 2 never reaches 4.40e-3). Per-seed 29.5% / 14.6% /
-  seed 2 unreachable.
-- Every recipe seed's final error beats every baseline seed's final error.
-- `n=2 tanh` baseline: final **1.152**, never reaches 1e-2.
-- Artifacts:
-  - `runs/n2_sin_ham_lr1e-3_seed{0,1,2}`
-  - `runs/n2_sin_ham_cos_seed{0,1,2}`
-
-### 4.2 Frequency map — COMPLETE (2026-12-12 sweep)
-
-Faithful configuration everywhere (w150, d3, 5000 steps, lr 1e-3, Hammersley):
-
-| n | k0 | points | relL2 | total |
-|---|---|---|---|---|
-| 2 | 4π ≈ 12.6 | 400 | **4.40e-3** | 44.0 s to 1e-2 |
-| 4 | 8π ≈ 25.1 | 1,600 | **1.000** | 55.5 s |
-| 8 | 16π ≈ 50.3 | 6,400 | **1.000** | 60.5 s |
-| 16 | 32π ≈ 100.5 | 25,600 | **1.000** | 67.7 s |
-| 32 | 64π ≈ 201.1 | 102,400 | **1.000** | 221.3 s |
-
-`relL2 = 1.000` is the zero function: the loss is pinned at mean(f²) = k0⁴/4
-(n=16: 2.491e7 for all 5000 steps), so the network never leaves u ≡ 0.
-n≥4 also survives w256/d4/10k, residual normalization, and the lr 5e-3 +
-cosine recipe — none of them moves the error. Full table and caveats in
-`RESULTS.md`.
-
-### 4.3 Natural gradient (NGD)
-
-Implementation: `ngd_finetune.py`, dual Gauss–Newton
-`Δθ = Jᵀ(JJᵀ + λI)⁻¹r`, row-by-row Jacobian, backtracking line search.
-
-**Fixed 2026-12-12:** the script used to hard-code `grid_points` for its
-collocation and test sets, so Hammersley-trained checkpoints were fine-tuned
-and scored on a grid. It now follows `metrics.json["args"]["sampling"]`.
-`--max-halvings`, `--diagnose` and `--no-load` were added.
-
-First (invalid) run — grid points, 6 backtracking levels, retired.
-
-Corrected run (`run_ngd_fix.sh`, Hammersley points, 20 halvings):
-
-| case | start | 30 steps | loss |
+| n | steps | loss starts to decrease at | final |
 |---|---|---|---|
-| n=2 recipe seed2 | 1.780e-3 | **1.112e-3** | 3.95e-2 → 1.65e-2 |
-| n=4 lr 1.0 damping 1e-3 | 1.000 | **0.788** | 8.59e4 → **1.37e4** |
-| n=4 lr 1.0 damping 0.1 | 1.000 | 0.898 | 8.59e4 → 5.71e4 |
-| n=4 fixed lr 1e-2 | 1.000 | 1.004 | 8.59e4 → 8.39e4 |
+| 4 | 30,000 | 12,000 | 0.169 (still falling) |
+| 8 | 50,000 | never | 1.000 |
 
-- The old "n=4 NGD is frozen" result was a six-level-backtracking artefact.
-  With 20 levels it escapes the zero solution; accepted lr starts at 1/128 and
-  grows to 0.25–0.5 as the quadratic model becomes accurate.
-- **300-step follow-up (n=4, m=400 of 1,760):** the training loss falls 3.3e4×
-  (8.59e4 → 2.57) but the test error bottoms at **0.734 at step 41** and then
-  rises to **0.932** at step 300. So the "escape" is overfitting to 400
-  collocation points, not progress toward the solution. n=2 over the same
-  100 steps improves monotonically to **8.661e-4**.
-- **Full collocation (m=1,760), 30 steps:** loss 9.070e4 flat, relL2 1.000,
-  **accepted lr = 0 at every step** (20 halvings rejected each time).
-- **Density-matched control (corrected):** the NPU numbers are 0.099 (n=2,
-  m=480) vs 0.041 (n=4, m=1,760) at 1e-8, and 0.0001 vs 0.0000 at 1e-6, so a
-  static reachability measure does **not** separate the regimes. The earlier
-  0.170-vs-0.000 claim came from a local CPU preview and is retracted.
-- Robust and used in the report: the same n=4 checkpoint gives 0.0200 at
-  m=400 and 0.0000 at m=1,760 (1e-6), and λ_max ≈ k0⁴.
+n=4 at 50k, and n = 2, 2.5, 3, 3.5, 4, 5, 6 at 50k are being measured in **ksweep**.
 
-### 4.4 Tangent-space diagnostic (NPU, `--diagnose --no-load`)
+### Interventions
 
-Same seed-0 initialisation for every n, so only k0 and the points differ:
-
-| n | residual rms | λ_max | ratio | src reachable @1e-6 | @1e-8 |
-|---|---|---|---|---|---|
-| 2 | 71.7 | 9.99e4 | — | 0.0039 | 0.1086 |
-| 4 | 293.2 | 2.01e6 | 20.1× | 0.0125 | 0.1140 |
-| 8 | 1200.5 | 3.58e7 | 17.9× | 0.0048 | 0.1184 |
-| 16 | 5245.2 | 6.34e8 | 17.7× | 0.0048 | 0.1190 |
-
-- **Ruled out:** "the tangent space cannot represent the source" — the
-  reachable fraction at 1e-8 is flat (0.109 → 0.119) across n.
-- **Mechanism:** λ_max grows ≈ k0⁴ (17–20× per n doubling), so the tangent
-  space stiffens by four orders of magnitude while what it can represent does
-  not change. This matches the NGD result: GN normalises the spectrum scale,
-  Adam with a fixed step does not.
-
----
-
-## 5. Claims status
-
-**Valid:**
-- Official DeepXDE n=2 ≈ 1e-3; n=4 = 1.00 (failure).
-- Implementation audit: exact points/init/loss/10-step.
-- Hammersley NPU A-type table (30.0% average, all seeds ≥10%).
-- tanh/n=2 failure under Hammersley.
-- Complete faithful frequency map: n=2 works, n=4/8/16/32 = 1.000, invariant
-  to capacity, steps, residual normalization and the lr recipe.
-- Tangent-space diagnostic: source reachability is *not* the bottleneck;
-  λ_max ≈ k0⁴ explains the NGD step-size stall.
-
-**Retracted / do not use as baseline:**
-- The old grid `33.8%` / `10%` claims.
-- All grid n=4/8/16/32 numbers as the baseline frequency map (ablations only).
-- The first NGD job's numbers as "faithful NGD": it used grid collocation and
-  test points on Hammersley checkpoints. The n=2 improvement is being re-run;
-  the n=4 lr=0 outcome is being re-run with a deeper line search.
-
-**Ruled out as the mechanism:**
-- Capacity (w256/d4), step count, residual normalization, the lr recipe, and
-  second-order optimization with full collocation — none of them moves n≥4.
-
-**Mechanism (final, 2026-12-14): a plateau, not a wall.**
-- At n=4 the PDE loss holds exactly its u=0 value for 11,000 steps, escapes
-  at step 12,000, and reaches relL2 **0.169** by step 30,000 (still falling).
-  At n=8 it is still flat at 1.520e6 = k0^4/4 after **50,000** steps.
-- A supervised fit of the exact solution shows the same structure: escape at
-  ~1,200 steps for n=2 and ~12,000 for n=4 (local CPU, `verify_n4.py`).
-- **Escape time grows ~10x per frequency doubling.** The official 5,000-step
-  budget ends inside the n=4 plateau and an order of magnitude short at n=8.
-- Not a code bug: metric sanity (zeros -> 1.0, exact -> 0), exact-solution
-  residual 6.2e-5, and the supervised fit all pass.
-- The plateau itself is exact: for any class whose A u is orthogonal to f,
-  the loss is minimised at u=0 (Section 8.1).
-- The 40-config grid all gives 1.000 at n=4 because all of it lies inside the
-  plateau, not because tuning is hopeless.
-- Warm start (0.506) and domain decomposition (0.340 at n=8 in 5,000 steps
-  against >50,000 for the single network) work by shortening the escape.
-
-### 4.4 Tangent-space diagnostic (NPU, `--diagnose --no-load`)
-
-Same seed-0 initialisation for every n, so only k0 and the points differ:
-
-| n | residual rms | λ_max | ratio | src reachable @1e-6 | @1e-8 |
-|---|---|---|---|---|---|
-| 2 | 71.7 | 9.99e4 | — | 0.0039 | 0.1086 |
-| 4 | 293.2 | 2.01e6 | 20.1× | 0.0125 | 0.1140 |
-| 8 | 1200.5 | 3.58e7 | 17.9× | 0.0048 | 0.1184 |
-| 16 | 5245.2 | 6.34e8 | 17.7× | 0.0048 | 0.1190 |
-
-- **Ruled out:** "the tangent space cannot represent the source" — the
-  reachable fraction at 1e-8 is flat (0.109 → 0.119) across n.
-- **Mechanism:** λ_max grows ≈ k0⁴ (17–20× per n doubling), so the tangent
-  space stiffens by four orders of magnitude while what it can represent does
-  not change. This matches the NGD result: GN normalises the spectrum scale,
-  Adam with a fixed step does not.
-
----
-
-## 5. Claims status
-
-**Valid:**
-- Official DeepXDE n=2 ≈ 1e-3; n=4 = 1.00 (failure).
-- Implementation audit: exact points/init/loss/10-step.
-- Hammersley NPU A-type table (30.0% average, all seeds ≥10%).
-- tanh/n=2 failure under Hammersley.
-- Complete faithful frequency map: n=2 works, n=4/8/16/32 = 1.000, invariant
-  to capacity, steps, residual normalization and the lr recipe.
-- Tangent-space diagnostic: source reachability is *not* the bottleneck;
-  λ_max ≈ k0⁴ explains the NGD step-size stall.
-
-**Retracted / do not use as baseline:**
-- The old grid `33.8%` / `10%` claims.
-- All grid n=4/8/16/32 numbers as the baseline frequency map (ablations only).
-- The first NGD job's numbers as "faithful NGD": it used grid collocation and
-  test points on Hammersley checkpoints. The n=2 improvement is being re-run;
-  the n=4 lr=0 outcome is being re-run with a deeper line search.
-
-**Ruled out as the mechanism:**
-- Capacity (w256/d4), step count, residual normalization, the lr recipe, and
-  second-order optimization with full collocation — none of them moves n≥4.
-
-**Mechanism (final, after the warm-start diagnostic 2026-12-13):**
-- **Basin, not a fixed representational limit.** At n=4, m=1,760 the source
-  reachable fraction is **0.0000 at the collapsed checkpoint** and **0.9849 at
-  the warm-start checkpoint** (relL2 0.506). Reachability is a property of the
-  parameters, so the failure is that the initial parameters sit in a
-  low-reachability basin that the n=4 dynamics do not leave.
-- Consequence: at the collapsed point neither Adam nor full-collocation
-  Gauss–Newton has a usable direction (hence lr=0 at every step); warm start
-  puts the parameters outside the basin and training then makes real progress
-  (1.000 → 0.506); Fourier features escape but converge to a wrong solution
-  (1.232); sub-sampled GN invents a direction and overfits.
-- **Analytical:** for any δu orthogonal to f, ‖Au−f‖² = ‖Au‖² + ‖f‖² ≥ ‖f‖²,
-  with equality only at u=0, so the loss is pinned at k0⁴/4 inside the
-  low-frequency class.
-- **Scaling:** λ_max grows ≈ k0⁴ (17–20× per doubling of n).
-- **Open:** why the n=2 dynamics leave the basin and n=4 do not, given a low
-  initial fraction at both (0.0001 vs 0.0000 at 1e-6).
-
-**Do not compare local RTX 5070 timings with NPU timings.** Efficiency claims
-must be same-hardware, same-code.
-
----
-
-## 6. Job submission template
-
-For every job:
-
-- **Job name:** `SLAI_260010268-<tag>`
-- **Physical cards:** `1 cards (2 die)`
-- **Startup command:**
-  ```bash
-  cd /mnt/model/NN_Training/260010268/SLAI_260010268
-  bash run_<tag>.sh
-  ```
-
-Available scripts:
-
-| script | purpose |
+| method | result |
 |---|---|
-| **`run_all.sh`** | **one submission for the whole remaining sweep**; resume-safe, per-step logs/timeouts, prints a metrics table |
-| `run_ham_baseline.sh` | n=2 Hammersley baseline, 3 seeds + tanh |
-| `run_ham_recipe.sh` | n=2 Hammersley recipe, 3 seeds |
-| `run_ham_n4.sh` | n=4 faithful baseline **+ A-type recipe** (2 runs) |
-| `run_ham_n8.sh` | n=8 faithful baseline **+ w256/d4/10k stress** (2 runs) |
-| `run_ham_n16.sh` | n=16 faithful baseline + w256/d4 stress (2 runs) |
-| `run_ham_n32.sh` | n=32 faithful baseline + normalized residual (2 runs) |
-| `run_ham_ngd.sh` | NGD from n=2 Hammersley recipe seed 2 |
-| `run_ham_ngd_n4.sh` | NGD from the collapsed n=4 Hammersley checkpoint |
-| `run_ngd_fix.sh` | NGD re-run with the correct sampler + tangent-space diagnostics |
-| `run_train.sh` | generic: `bash run_train.sh --n ... --sampling hammersley ...` |
-| `setup_torch_npu.sh` | one-time torch_npu install (already done) |
+| lr 5e-3 + cosine at n=4 | 1.000 |
+| width 256 / depth 4 | 1.000 |
+| residual normalisation | 1.000 |
+| Fourier features | 1.232 (worse than zero) |
+| warm start from n=2 | 0.506 |
+| FBPINN n=4 S=2 / S=4 | 0.610 / 0.721 |
+| FBPINN n=8 S=4 | 0.340 |
+| **preconditioned recipe** | **n=4 0.0798 ± 0.0059; n=8 0.1018 ± 0.0018** |
 
-**Config rule for the frequency map:** every n must have a run with the
-*faithful* configuration (width 150, depth 3, 5000 steps, lr 1e-3, no residual
-normalization) so the n rows are comparable. The w256/d4/normalized runs are
-labelled stress tests and answer "is it capacity or loss scale?", not "where is
-the baseline's failure boundary?".
+Preconditioned recipe = first-layer scale 20 (n=4) / 40 (n=8) + Dirichlet
+preconditioned residual (sine transform, weight 1/|λ−k0²|, ε=0.005) + 20 points/λ,
+5,000 steps, grid sampling. Wall clock 78–81 s vs 345 s for the baseline's 30,000-step
+run at n=4.
+
+Ablation (ε=0.1, 20 pts/λ, 5,000 steps): preconditioner only **1.000**, scale only
+**0.620**, both **0.087** (3 seeds: 0.0803/0.0888/0.0923). Seeds 1–2 for the
+single-ingredient arms are in the running **extra** batch.
+
+### Diagnostics
+
+- Grid 5 lr × 4 widths × 2 seeds = 40 runs per n. n=4: all 1.000. n=2: best 4.19e-3
+  at lr 1e-3, width 150; width 50 never recovers.
+- Helmholtz multipliers at n=4 on the 40×40 grid: target (8,8) μ=588, observed (2,8)
+  μ≈16, closest (4,7) μ=4.2 → 141× cheaper.
+- Preconditioned residual vs error: 44× too small on the 40 grid (10 pts/λ), 1.33×
+  on 80 (20 pts/λ), 1.36× on 256.
+- ε sweep at n=8: 0.1→0.1975, 0.05→0.1263, 0.02→0.1026, 0.01→0.1017, 0.005→0.0997;
+  saturates below 0.02.
+- NGD: n=2 1.78e-3→8.66e-4 in 100 steps (polish, 1.9 s/step). n=4 with m=400
+  overfits (test error 0.734 min → 0.932); with m=1760 the line search accepts
+  nothing (lr=0).
 
 ---
 
-## 7. File map
+## 3. Claims status
+
+**Valid:** everything in section 2.
+**Retracted / do not use:**
+- The "0.170 at n=2 vs 0.000 at n=4" cross-frequency reachability claim (m was not
+  matched; NPU gives 0.099 vs 0.041 at 1e-8, no separation).
+- Grid-sampling numbers as "the baseline" — they are ablations; the baseline is
+  Hammersley.
+- "n ≥ 4 does not train" without the "within the 5,000-step budget" qualifier.
+**Pending:** the "≈10× per doubling" scaling claim (currently n=2 supervised proxy +
+n=4 30k); ksweep replaces it with a measured curve.
+
+---
+
+## 4. What is running / what to do when the log arrives
+
+Job `SLAI_260010268-sweep-extra` runs, in order:
+
+1. `run_k_sweep.sh` — n = 2, 2.5, 3, 3.5, 4 at **50,000 steps** (n=8 already exists).
+   Prints a table of "step where loss first < 1".
+2. `run_extra.sh` — (A) ablation seeds 1–2 for base/scale/prec, (B) n=5, n=6 at 50k,
+   (C) n=4 at 30 pts/λ with ε=0.005, (D) FBPINN n=4 S=2 seeds 1–2, (E) Fourier-mode
+   statistics on the three recipe checkpoints.
+
+When the log arrives:
+
+1. Read the two summary tables at the end of the log.
+2. **Report** updates:
+   - Section 5.1 + Table 5: replace the escape times with the measured ksweep values
+     for all n; state the fitted growth (do not assume 10×).
+   - Section 8.1: "escapes at step 12,000" → keep, add 50k final for n=4.
+   - Section 10: 30 pts/λ result if it beats 0.0701; ablation table + seeds.
+   - Abstract/conclusion: the escape-time sentence.
+3. **Poster** updates:
+   - `poster_html/figs_poster.py`: escape figure → all curves at 50k, consistent axis;
+     re-run it.
+   - `poster_html/build_poster.py`: the scaling bullet, the ablation bar (0.087 vs
+     0.080 note), "20 settings × 2 seeds", "≈80 s", wall-clock caveat, mode-stat
+     range (e.g. "35–45% over 3 seeds" if that is what comes back).
+   - Re-render (section 7), copy to `D:\ME2603FinalProject\ME2605_poster_helmholtz.pdf`.
+4. Commit report + poster PDF/PPTX; push. `SLAI_260010268/RESULTS.md` gets a new entry.
+
+---
+
+## 5. Known audit items (apply with the new numbers)
+
+| # | where | issue |
+|---|---|---|
+| 13 | report 3.3 | "official code reaches 1.15e-3" lacks the local-GPU qualifier |
+| 14 | poster | "≈1.2k at n=2" is a supervised-fit proxy → replace with the PDE value |
+| 15 | report/poster | 81 s (ε=0.1) vs 78 s (ε=0.005) → write ≈80 s |
+| 16 | report Table 1 | "best 0.0701" may be beaten by 30 pts/λ |
+| 17 | poster | 81 s vs 345 s uses grid 20 pts/λ vs Hammersley 10 pts/λ → add a caveat |
+| 18 | poster badge | "40/40" is 20 settings × 2 seeds → say so |
+| 19 | report 10.1 | "35% spurious" was one checkpoint → use the 3-seed range |
+| 20 | report/poster | ablation single seed → now 3 seeds |
+| 21 | report Limitations | FBPINN n=8 remains single seed (only n=4 gets seeds) |
+
+---
+
+## 6. Cluster workflow
+
+Upload (only this path; never touch other users' folders):
+
+```powershell
+cd D:\ME2603FinalProject\me2605-helmholtz-training
+scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
+```
+
+Submit on the SLAI website:
+
+- Job name `SLAI_260010268-<tag>`, **1 card (2 dies)**.
+- Startup: `cd /mnt/model/NN_Training/260010268/SLAI_260010268 && sed -i 's/\r$//' <script>.sh && bash <script>.sh`
+
+**Environment**: `SLAI_260010268/env.sh` resolves the interpreter per node (one node,
+10.1.30.16, cannot import torch from the 3.9 user-site). Every batch script starts with
+`source ./env.sh || exit 1` and uses `"$PY"`. If a node still lacks torch, env.sh
+prints the candidates and exits immediately.
+
+All scripts are resume-safe: a step whose `runs/<name>/metrics.json` exists is skipped,
+so a truncated job is restarted by resubmitting the same command.
+
+---
+
+## 7. Poster pipeline (HTML, outside the repo)
+
+**The example file `D:\ME2603FinalProject\AI4CAE-Poster-A0.source.html` must never be
+uploaded anywhere, including GitHub.** The working copy lives outside the repo:
+
+```
+D:\ME2603FinalProject\poster_html\
+  _template.html     copy of the example (LOCAL ONLY, never commit)
+  build_poster.py    extracts the example's CSS, writes poster.html with our content
+  figs_poster.py     generates figs/{escape,recipe,mu,ablation,init}.png
+  render.js          CDP renderer (paper 900×1200 mm)
+  poster.html        generated
+  poster_cdp.pdf     generated (1 page, 900×1200 mm)
+```
+
+Render (headless Edge):
+
+1. Start Edge: `msedge.exe --headless --disable-gpu --remote-debugging-port=9334
+   --user-data-dir=...\_edge_profileN file:///.../poster.html`
+   (use old `--headless`; `--headless=new` once returned "Printing is not available".
+   Port 9222 belongs to the user's normal Edge — do not use it.)
+2. `POSTER_URL=file:///.../poster.html CDP_PORT=9334 node render.js poster_cdp.pdf`
+3. `pdfinfo` should say 1 page, 2551.92 × 3402 pts.
+4. Copy to `D:\ME2603FinalProject\ME2605_poster_helmholtz.pdf`.
+5. Kill only the headless Edge with `--user-data-dir=*_edge_profileN*`.
+
+The HTML poster is **not** in the repo; the user has not decided whether to add the
+derived PDF. The old PPTX poster (`poster/`) is still in the repo and is superseded.
+
+---
+
+## 8. Report build
+
+```
+cd report && pdflatex report.tex && pdflatex report.tex
+```
+
+Figures: `report/figs/*.pdf` generated by `make_figs.py`, `fig_grid.py`, `fig_escape.py`,
+`fig_mu.py`, `fig_ablation.py` from `../remote_runs` and the job logs. The report is
+17 pages, 8 figures, 12 tables.
+
+---
+
+## 9. File map
 
 - Local repo: `D:\ME2603FinalProject\me2605-helmholtz-training`
-- Remote project: `/mnt/model/NN_Training/260010268/SLAI_260010268`
-- Results log: `SLAI_260010268/RESULTS.md`
-- Job README: `SLAI_260010268/README.md`
-- Training code: `SLAI_260010268/train.py`
-- NGD code: `SLAI_260010268/ngd_finetune.py`
-- Job scripts: `SLAI_260010268/run_*.sh`
-- Proposal: `proposal/proposal.tex`, `proposal/proposal.pdf`
-- Official DeepXDE wrapper: `D:\ME2603FinalProject\deepxde_validation\official_deepxde_helmholtz.py`
+- Remote: `/mnt/model/NN_Training/260010268/SLAI_260010268`
+- Results log: `SLAI_260010268/RESULTS.md` (every result, incl. retractions)
+- Code: `train.py`, `fbpinn.py`, `ngd_finetune.py`, `mode_stats.py`, `verify_n4.py`
+- Scripts: `env.sh`, `run_k_sweep.sh`, `run_extra.sh`, `run_all.sh`, `run_precond.sh`,
+  `run_ablation.sh`, `run_eps*.sh`, `run_sweep_grid.sh`, `run_fbpinn.sh`, `run_long.sh`
+- Report: `report/report.tex`, `report/report.pdf`
+- Poster: `D:\ME2603FinalProject\poster_html\` (pipeline), deliverable at
+  `D:\ME2603FinalProject\ME2605_poster_helmholtz.pdf`
 - Job logs: `D:\ME2603FinalProject\receipt-from-trainning-pool\*.txt`
-- GitHub: https://github.com/LiumingZeng/me2605-helmholtz-training
+- Old proposal PDF: `D:\ME2603FinalProject\ME2605_proposal_helmholtz.pdf`
 
 ---
 
-## 8. Next actions
+## 10. Lessons / rules
 
-1. Upload latest code:
-   ```powershell
-   cd D:\ME2603FinalProject\me2605-helmholtz-training
-   scp -r -P 22 ".\SLAI_260010268" s260010268@10.1.30.10:/mnt/model/NN_Training/260010268/
-   ```
-2. Submit **one** job: `SLAI_260010268-final` → `bash run_final.sh` (~9 min)
-   - `diag_sin_n2`, `diag_tanh_n2` — RQ1: same seed-0 init, sin vs tanh
-     tangent-space spectrum and source reachability.
-   - `n2_tanh_ff` — RQ1: do Fourier features rescue tanh at n=2?
-   - `n4_ppw20` — RQ2: 20 points per wavelength rules out sampling density.
-   - `n4_ff`, `n4_warm_n2` — RQ3: Fourier features / warm start from n=2.
-   - `n4_seed1` — second seed at n=4.
-   - Resume-safe; each step skipped when its marker file exists.
-3. Paste the log; update `RESULTS.md`, then write the report.
-4. Write the report:
-   - Introduction: high-frequency Helmholtz; spectral bias vs conditioning.
-   - Method: DeepXDE baseline, Hammersley, sin/tanh, recipe, NGD.
-   - Setup: Ascend 910, CANN 8.3, torch_npu 2.8, 3 seeds.
-   - Results: A-type table, frequency map, NGD.
-   - Discussion: why n≥4 fails; activation/spectral bias; NGD limits.
-   - Future work: FBPINN/domain decomposition, operator learning.
-
----
-
-## 9. Lessons / rules
-
-- Always check the official sampler; DeepXDE uses **Hammersley**.
-- Never claim a speedup without a same-hardware baseline.
-- Keep grid/random results labelled as ablations.
-- Do not delete old results; mark them.
-- The server has no public-key auth and no ControlMaster; use password + scp + website jobs.
-- **Every `.sh` must be LF.** A CRLF script dies with `$'\r': command not found`
-  before running. `.gitattributes` now forces LF for `*.sh`/`*.py`; never edit a
-  shell script through Python's text-mode `write_text()` (it writes CRLF on
-  Windows). Check with:
-  `python -c "from pathlib import Path; print([p for p in Path('.').rglob('*.sh') if b'\r\n' in p.read_bytes()])"`
-  A crashed job can be made CRLF-proof by prefixing the startup command with
-  `sed -i 's/\r$//' <script>.sh &&`.
+- Check the official sampler: DeepXDE uses **Hammersley**.
+- Never claim a speed-up across hardware or sampling schemes without saying so.
+- Keep grid/random runs labelled as ablations.
+- Never upload the example poster HTML; never commit `poster_html/`.
+- Every `.sh` must be LF; check before upload.
+- The cluster nodes differ: always go through `env.sh`.
+- Resume-safe scripts: resubmit rather than rewrite after a cut.
