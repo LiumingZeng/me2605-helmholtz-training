@@ -923,8 +923,8 @@ single network & $n=8$, 20 points/$\lambda$ & $\mathbf{0.1975}$ & 75 \\
 single network & $n=8$, 40 points/$\lambda$ & $0.1931$ & 232 \\
 single network & $n=8$, $\epsilon=0.05$ & $0.1263$ & 75 \\
 single network & $n=8$, $\epsilon=0.02$ & $0.1026$ & 75 \\
-single network & $n=8$, $\epsilon=0.005$ & $\mathbf{0.0997}$ & 75 \\
-single network & $n=4$, $\epsilon=0.005$ & $\mathbf{0.0802}$ & 78 \\
+single network & $n=8$, $\epsilon=0.005$ & $\mathbf{0.1018\pm0.0018}$ & 75 \\
+single network & $n=4$, $\epsilon=0.005$ & $\mathbf{0.0798\pm0.0059}$ & 78 \\
 single network & $n=8$, 20 points/$\lambda$, 15k steps & $0.2022$ & 225 \\
 FBPINN $S=2$ & $n=4$, 20 points/$\lambda$ & 0.868 & 351 \\
 FBPINN $S=4$ & $n=8$, 10 points/$\lambda$ & 0.914 & 1192 \\
@@ -1045,9 +1045,9 @@ its interface structure defeats the preconditioner
 (Section~\ref{sec:precond}). The one combination that works is
 first-layer scaling to leave the plateau, a Dirichlet-preconditioned residual
 to penalise the near-null modes, and 20 points per wavelength so that the
-grid resolves them: $0.0802$ at $n=4$ in 5000 steps, $0.0701$ at 40 points
-per wavelength, and $0.0997$ at $n=8$, where the baseline is still $1.000$
-after 50{,}000.
+grid resolves them: $0.080\pm0.006$ at $n=4$ in 5000 steps, $0.0701$ at 40
+points per wavelength, and $0.102\pm0.002$ at $n=8$, where the baseline is
+still $1.000$ after 50{,}000.
 
 \paragraph{Practical warning.} A sub-sampled residual loss is not a
 reliable proxy for the PDE error in this regime. Our $m=400$ run would look

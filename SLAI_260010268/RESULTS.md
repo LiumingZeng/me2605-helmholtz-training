@@ -8,6 +8,19 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — three seeds for the final recipe
+
+Job `SLAI_260010268-seeds`. Source log:
+`receipt-from-trainning-pool/seeds (2).txt`.
+
+| n | seeds | mean |
+|---|---|---|
+| 4 | 0.0802 / 0.0854 / 0.0737 | **0.0798 +/- 0.0059** |
+| 8 | 0.0997 / 0.1029 / 0.1028 | **0.1018 +/- 0.0018** |
+
+Both headline numbers now have three seeds. The n=8 spread is 2% of the
+value.
+
 ## 2026-12-14 — epsilon saturates below 0.02
 
 Job `SLAI_260010268-eps2`. Source log:
