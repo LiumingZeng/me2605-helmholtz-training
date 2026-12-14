@@ -499,10 +499,12 @@ Second seed & $n=4$, seed 1, faithful configuration & $1.000$ \\
 \bottomrule
 \end{tabular}
 \caption{Within the 5{,}000-step budget, at $n\ge4$ almost nothing changes
-the outcome. Fourier features
+the outcome in this table. Fourier features
 move the model off zero but to a wrong solution, which is worse than the
-trivial one. The warm start is the only intervention that produces real
-learning.}
+trivial one. The warm start is the only intervention in this table that
+produces real learning; Sections~\ref{sec:fbpinn} and~\ref{sec:precond}
+depart from the 5{,}000-step, ten-points-per-wavelength setting and do
+better.}
 \label{tab:interventions}
 \end{table}
 
@@ -789,8 +791,8 @@ the error by a factor of 1.4 to 3 but does not reach a solution.}
 \label{tab:fbpinn}
 \end{table}
 
-Domain decomposition is the only intervention besides the warm start that
-improves $n\ge4$ substantially, and it does so inside the official budget.
+Domain decomposition improves $n\ge4$ substantially inside the official
+budget, though Section~\ref{sec:precond} improves it further.
 The comparison that matters is with the plateau of
 Section~\ref{sec:freq}: the single network at $n=8$ is still flat after
 50{,}000 steps, while the decomposed model reaches $0.340$ in 5{,}000. At
@@ -948,8 +950,9 @@ ends at $u\equiv0$, which makes the failures look alike. They are not. The
 reachability is the same as with $\sin$), so it is an optimisation
 phenomenon. Within the official budget the $n\ge4$ runs sit at an exact minimum of the
 loss over the low-frequency class, and every optimiser we tried stays there,
-including Gauss--Newton with the full collocation set; given enough steps the
-$n=4$ run does leave, at step 12{,}000. The warm start shows that this
+including Gauss--Newton with the full collocation set. Given enough steps the
+$n=4$ run does leave, at step 12{,}000, so the minimum is a plateau and not a
+wall. The warm start shows that this
 is a basin rather than a wall: the same $n=4$ network, started from the $n=2$
 solution, has a $0.985$ reachable fraction and learns. Reporting only the
 end state would have suggested a single mechanism for both.
@@ -962,19 +965,23 @@ Conditioning decides how hard that change is, and it worsens sharply with
 frequency: the tangent kernel's largest eigenvalue grows as $k_0^4$, and the
 learning-rate recipe that buys 30\% at $n=2$ buys nothing at $n=4$.
 
-\paragraph{What would work.} The analysis says the remedy must let the
-network produce $k_0$-frequency content, not merely improve the optimiser.
-Two interventions we tested bracket the options. Fourier feature mappings at
-the target frequency do not help: they add the right frequency to the
-\emph{input}, but the hard boundary factor and the following layers still
-have to synthesise it, and the run converges to a wrong solution
-(Table~\ref{tab:interventions}). A warm start from the converged $n=2$
-solution does help partially ($1.000\to0.506$), and the diagnostic says why:
-at the same $n$ and $m$ the reachable fraction rises from $0.0000$ to
-$0.9849$. The warm start moves the parameters out of the basin. The effect is
-still far from a solution, so escape is necessary but not sufficient. Domain
-decomposition (FBPINN) is the natural next step: on a subdomain of width
-$1/m$ the same network sees an effective frequency $n/m$.
+\paragraph{What works.} The analysis says the remedy must let the network
+produce $k_0$-frequency content and must make the loss sensitive to error
+that lives near the circle $|k|=k_0$. Three interventions bracket the
+options. Fourier feature mappings at the target frequency do not help: they
+add the right frequency to the \emph{input}, but the hard boundary factor and
+the layers behind it still have to synthesise it, and the run converges to a
+wrong solution (Table~\ref{tab:interventions}). A warm start from the
+converged $n=2$ solution raises the reachable fraction at the same $n$ and
+$m$ from $0.0000$ to $0.9849$ and reaches $0.506$. Domain decomposition
+localises the residual and reaches $0.610$ at $n=4$ and $0.340$ at $n=8$, but
+its interface structure defeats the preconditioner
+(Section~\ref{sec:precond}). The one combination that works is
+first-layer scaling to leave the plateau, a Dirichlet-preconditioned residual
+to penalise the near-null modes, and 20 points per wavelength so that the
+grid resolves them: $0.0888$ at $n=4$ in 5000 steps, $0.0701$ at 40 points
+per wavelength, and $0.1975$ at $n=8$, where the baseline is still $1.000$
+after 50{,}000.
 
 \paragraph{Practical warning.} A sub-sampled residual loss is not a
 reliable proxy for the PDE error in this regime. Our $m=400$ run would look
