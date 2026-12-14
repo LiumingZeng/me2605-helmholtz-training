@@ -69,7 +69,7 @@ def picture(name, x, y, width):
 
 # ---------------------------------------------------------------- title
 rect(0, 0, 90, 15, NAVY)
-text(3, 1.4, 84, 7, ["Why Helmholtz PINNs Stall at High Frequency"],
+text(3, 1.4, 84, 7, ["Why Helmholtz PINNs Appear to Stall at High Frequency"],
      size=62, color=WHITE, bold=True)
 text(3, 7.4, 84, 3.4,
      ["A plateau, modes the loss cannot see, and a preconditioned fix"],
@@ -158,8 +158,8 @@ text(X3, 27.0, W, 16, [
 
 picture("fig_ablation-1.png", X3 + 0.5, 43.5, 26)
 text(X3, 55.4, W, 5,
-     ["Ablation. Preconditioner alone stays at 1.000; scale alone escapes but lands at "
-      "0.62; together 0.080."],
+     ["Ablation at the default smoothing. Preconditioner alone stays at 1.000; scale "
+      "alone escapes but lands at 0.62; together 0.087 (0.080 after tuning)."],
      size=17, color=GREY)
 
 header(X3, 62, W, "6 · Result")
@@ -191,8 +191,7 @@ text(X2, 86.8, W, 12, [
 ], size=17, space_after=4)
 
 text(X1, 91, W, 6,
-     ["All numbers come from the scripts in the repository; the run inventory lists "
-      "300+ configurations."],
+     ["All numbers come from the scripts and logs in the repository."],
      size=16, color=GREY)
 
 qr = qrcode.make("https://github.com/LiumingZeng/me2605-helmholtz-training")
@@ -205,7 +204,7 @@ text(X3, 111.0, W, 4, ["github.com/LiumingZeng/me2605-helmholtz-training"],
 
 rect(0, 114, 90, 6, NAVY)
 text(3, 115.3, 84, 4,
-     ["All runs on one Ascend 910 card (2 dies) · 300+ configurations · "
+     ["All runs on one Ascend 910 card (2 dies) · 200+ configurations · "
       "code, scripts and logs: github.com/LiumingZeng/me2605-helmholtz-training"],
      size=16, color=PALE, align=PP_ALIGN.CENTER)
 
