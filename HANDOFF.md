@@ -224,6 +224,66 @@ Same seed-0 initialisation for every n, so only k0 and the points differ:
 - Capacity (w256/d4), step count, residual normalization, the lr recipe, and
   second-order optimization with full collocation — none of them moves n≥4.
 
+**Mechanism (final, 2026-12-14): a plateau, not a wall.**
+- At n=4 the PDE loss holds exactly its u=0 value for 11,000 steps, escapes
+  at step 12,000, and reaches relL2 **0.169** by step 30,000 (still falling).
+  At n=8 it is still flat at 1.520e6 = k0^4/4 after **50,000** steps.
+- A supervised fit of the exact solution shows the same structure: escape at
+  ~1,200 steps for n=2 and ~12,000 for n=4 (local CPU, `verify_n4.py`).
+- **Escape time grows ~10x per frequency doubling.** The official 5,000-step
+  budget ends inside the n=4 plateau and an order of magnitude short at n=8.
+- Not a code bug: metric sanity (zeros -> 1.0, exact -> 0), exact-solution
+  residual 6.2e-5, and the supervised fit all pass.
+- The plateau itself is exact: for any class whose A u is orthogonal to f,
+  the loss is minimised at u=0 (Section 8.1).
+- The 40-config grid all gives 1.000 at n=4 because all of it lies inside the
+  plateau, not because tuning is hopeless.
+- Warm start (0.506) and domain decomposition (0.340 at n=8 in 5,000 steps
+  against >50,000 for the single network) work by shortening the escape.
+
+### 4.4 Tangent-space diagnostic (NPU, `--diagnose --no-load`)
+
+Same seed-0 initialisation for every n, so only k0 and the points differ:
+
+| n | residual rms | λ_max | ratio | src reachable @1e-6 | @1e-8 |
+|---|---|---|---|---|---|
+| 2 | 71.7 | 9.99e4 | — | 0.0039 | 0.1086 |
+| 4 | 293.2 | 2.01e6 | 20.1× | 0.0125 | 0.1140 |
+| 8 | 1200.5 | 3.58e7 | 17.9× | 0.0048 | 0.1184 |
+| 16 | 5245.2 | 6.34e8 | 17.7× | 0.0048 | 0.1190 |
+
+- **Ruled out:** "the tangent space cannot represent the source" — the
+  reachable fraction at 1e-8 is flat (0.109 → 0.119) across n.
+- **Mechanism:** λ_max grows ≈ k0⁴ (17–20× per n doubling), so the tangent
+  space stiffens by four orders of magnitude while what it can represent does
+  not change. This matches the NGD result: GN normalises the spectrum scale,
+  Adam with a fixed step does not.
+
+---
+
+## 5. Claims status
+
+**Valid:**
+- Official DeepXDE n=2 ≈ 1e-3; n=4 = 1.00 (failure).
+- Implementation audit: exact points/init/loss/10-step.
+- Hammersley NPU A-type table (30.0% average, all seeds ≥10%).
+- tanh/n=2 failure under Hammersley.
+- Complete faithful frequency map: n=2 works, n=4/8/16/32 = 1.000, invariant
+  to capacity, steps, residual normalization and the lr recipe.
+- Tangent-space diagnostic: source reachability is *not* the bottleneck;
+  λ_max ≈ k0⁴ explains the NGD step-size stall.
+
+**Retracted / do not use as baseline:**
+- The old grid `33.8%` / `10%` claims.
+- All grid n=4/8/16/32 numbers as the baseline frequency map (ablations only).
+- The first NGD job's numbers as "faithful NGD": it used grid collocation and
+  test points on Hammersley checkpoints. The n=2 improvement is being re-run;
+  the n=4 lr=0 outcome is being re-run with a deeper line search.
+
+**Ruled out as the mechanism:**
+- Capacity (w256/d4), step count, residual normalization, the lr recipe, and
+  second-order optimization with full collocation — none of them moves n≥4.
+
 **Mechanism (final, after the warm-start diagnostic 2026-12-13):**
 - **Basin, not a fixed representational limit.** At n=4, m=1,760 the source
   reachable fraction is **0.0000 at the collapsed checkpoint** and **0.9849 at

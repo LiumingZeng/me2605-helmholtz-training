@@ -8,6 +8,46 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — the failure is a plateau, not a wall
+
+Job `SLAI_260010268-long`. Source log:
+`receipt-from-trainning-pool/long2.txt`.
+
+PDE loss, faithful configuration, lr 1e-3, long budgets:
+
+| n | steps | plateau ends | final relL2 |
+|---|---|---|---|
+| 4 | 30,000 | **step 12,000** | **0.169** (still falling) |
+| 8 | 50,000 | no escape | 1.000 |
+
+n=4 is flat at 9.070e4 for the first 11,000 steps, then drops to 1.65e3 by
+step 14,000 and decays slowly to 0.169 at step 30,000. n=8 is flat at
+1.520e6 = k0^4/4 for all 50,000 steps.
+
+A supervised fit of the exact solution shows the same structure on a
+different objective: at n=4 the fit loss stays at 0.227 for ~12,000 steps
+and then escapes to relL2 5.5e-2 by step 20,000; at n=2 the escape is at
+about step 1,200 (local CPU, `verify_n4.py`).
+
+**The escape time grows by roughly an order of magnitude per frequency
+doubling**: ~1.2k steps at n=2, ~12k at n=4, >50k at n=8. The official
+5000-step budget sits inside the n=4 plateau and an order of magnitude
+short at n=8.
+
+This reframes every earlier result:
+
+- "n>=4 fails" means "fails within the 5000-step budget".
+- The 40-configuration grid fails because all of its points lie inside the
+  plateau; the plateau is robust to lr and width in that range.
+- Warm start (0.506) and domain decomposition (0.34 at n=8) work by
+  shortening the escape, not by finding a different solution.
+- The A-type recipe at n=2 works because the target is reached faster; at
+  n=4 the recipe cannot help because the run ends before the plateau ends.
+
+Verification that this is not an implementation bug (`verify_n4.py`):
+metric sanity (zeros -> 1.0, exact -> 0), exact-solution residual 6.2e-5 at
+n=4, and the supervised fit above.
+
 ## 2026-12-14 — parallel sweep, corrected rerun
 
 Job `SLAI_260010268-sweepgrid` with `FORCE=1` after fixing the missing

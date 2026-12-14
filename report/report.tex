@@ -37,39 +37,31 @@
 \end{center}
 
 \begin{abstract}
-Physics-informed neural networks solve the two-dimensional Helmholtz
-equation at two wavelengths per dimension but collapse to the trivial
-solution at four or more. We reproduce the official DeepXDE Helmholtz
-benchmark exactly, verify the reproduction down to bitwise agreement on ten
-consecutive Adam steps, and then map the failure from $n=2$ to $n=32$ on an
-Ascend NPU. The collapse is invariant to network capacity, step count,
-residual normalisation, learning-rate schedule, sampling density, Fourier
-features, warm starts, second-order Gauss--Newton steps, and a $5\times4$
-grid of learning rates and widths (40 configurations, all exactly $1.000$). We show that the
-zero solution is a strict minimum of the residual loss over any function
-class whose image under $-\Delta-k_0^2$ is orthogonal to the source, which
-the network's low-frequency initialisation is; the loss therefore sits
-exactly at its value for $u\equiv0$, as every run confirms. The barrier
-grows with frequency: the largest eigenvalue of the tangent kernel scales as
-$k_0^4$ and stiffens by four orders of magnitude between $n=2$ and $n=16$.
-A static tangent-space reachability measure does not separate the two
-frequencies at initialisation, but at $n=4$ it separates the collapsed state
-from the warm-started state by four orders of magnitude ($0.0000$ versus
-$0.9849$ at the same $m$), which locates the failure in a low-reachability
-basin rather than in a fixed representational limit. The
-\texttt{tanh} failure at $n=2$ is likewise indistinguishable from $\sin$ in
-that measure and is therefore dynamical rather than representational. Domain
-decomposition, motivated by the mechanism, is the strongest intervention we
-found: it reduces the $n=4$ error from $1.000$ to $0.610$ and the $n=8$ error
-to $0.340$, but it does not reach a solution, and its ordering contradicts the
-quantitative prediction. A controlled comparison shows that optimising the
-residual on a
-sub-sampled collocation set produces apparent progress while the test error
-worsens, a failure mode that is easy to mistake for an optimisation
-problem. Separately, at $n=2$ a peak learning rate of $5\times10^{-3}$ with
-cosine decay cuts the time to reach $10^{-2}$ from $44.0$\,s to
-$30.8$\,s (30.0\%, every seed at least 10\%), and reaches the baseline's
-final error in $39.3$\,s.
+Physics-informed neural networks solve the official DeepXDE Helmholtz
+benchmark at two wavelengths per dimension and appear to collapse at four or
+more. We reproduce the benchmark exactly, down to bitwise agreement on ten
+consecutive Adam steps, and show that the collapse is a plateau rather than a
+wall: at $n=4$ the training loss holds its $u\equiv0$ value for the first
+11{,}000 steps, escapes at step 12{,}000, and reaches a relative error of
+$0.169$ by step 30{,}000; at $n=8$ it is still flat after 50{,}000 steps. The
+escape time grows about tenfold per frequency doubling (about 1{,}200 steps
+at $n=2$, 12{,}000 at $n=4$, more than 50{,}000 at $n=8$), so the official
+5{,}000-step budget ends inside the plateau. We explain the plateau exactly:
+over any function class whose image under $-\Delta-k_0^2$ is orthogonal to
+the source the residual loss is minimised by $u\equiv0$, and the network's
+low-frequency initialisation is such a class. A $5\times4$ grid of learning
+rates and widths returns exactly $1.000$ in all 40 configurations at $n=4$,
+so the plateau is not a tuning artefact, and the largest eigenvalue of the
+tangent kernel grows as $k_0^4$, which is consistent with the tenfold growth
+of the escape time. Among the interventions, a warm start from the $n=2$
+solution and domain decomposition shorten the escape ($0.506$ and $0.340$
+within the 5{,}000-step budget), while a static tangent-space reachability
+measure is shown \emph{not} to separate the two frequencies at initialisation.
+The \texttt{tanh} failure at $n=2$ is likewise dynamical rather than
+representational. Separately, at $n=2$ a peak learning rate of
+$5\times10^{-3}$ with cosine decay cuts the time to reach $10^{-2}$ from
+$44.0$\,s to $30.8$\,s (30.0\%, every seed at least 10\%), and reaches the
+baseline's final error in $39.3$\,s.
 \end{abstract}
 
 \section{Introduction}
@@ -100,18 +92,16 @@ questions in the project proposal.
   frequency-aware recipe cut the $n=2$ time-to-target by at least 10\%?}
 \end{enumerate}
 
-Our answers, in short. The $n\ge4$ collapse is a representational failure:
-at the collocation density that matters, the source has no numerically
-usable projection onto the network's tangent space, so the residual loss has
-a wide basin around the trivial solution $u\equiv0$ that no first- or
-second-order method escapes. The $n=2$ gap between activations is a
-different phenomenon. \texttt{tanh} and $\sin$ have the same tangent-space
-reachability and nearly the same tangent-kernel scale at initialisation, so
-the \texttt{tanh} failure lives in the optimisation dynamics, not in what
-the network can represent. Interventions that change the optimiser, the loss
-scale or the width do not fix the $n\ge4$ case, and the one intervention
-that partially helps is a warm start from a converged lower-frequency
-solution.
+Our answers, in short. The apparent $n\ge4$ collapse is a plateau. The loss
+holds exactly its $u\equiv0$ value for a number of steps that grows about
+tenfold per frequency doubling, so the official 5{,}000-step budget ends
+inside the plateau at $n=4$ and an order of magnitude short at $n=8$. The
+plateau is exact, not slow descent: over the network's low-frequency function
+class the loss is minimised at $u\equiv0$. The $n=2$ gap between activations
+is a different phenomenon: \texttt{tanh} and $\sin$ have the same
+tangent-space reachability at initialisation, so the \texttt{tanh} failure is
+dynamical rather than representational. Interventions that shorten the
+plateau are a warm start from the $n=2$ solution and domain decomposition.
 
 \paragraph{Contributions.}
 \begin{itemize}
@@ -120,9 +110,12 @@ solution.
   ten Adam steps (all bitwise identical), so that later comparisons are not
   confounded by an implementation mismatch.
 \item A complete frequency map $n=2,4,8,16,32$ under the faithful
-  configuration, together with a set of interventions that all fail, which
-  turns ``$n=4$ does not train'' into ``$n\ge4$ does not train under any of
-  the standard remedies''.
+  configuration, and a measurement of the escape time at $n=2,4,8$ showing
+  that it grows about tenfold per frequency doubling. This turns ``$n=4$ does
+  not train'' into ``the official budget ends inside the plateau''.
+\item A $5\times4$ learning-rate and width grid at each frequency: all 40
+  configurations return exactly $1.000$ at $n=4$, so the plateau is not a
+  tuning artefact.
 \item An analysis of why the zero solution is an exact minimum of the
   residual loss over the network's low-frequency function class, together
   with a measurement showing that a static tangent-space diagnostic does
@@ -238,8 +231,8 @@ optimiser all match the official implementation.}
 \end{table}
 
 The official code reaches $1.15\times10^{-3}$ at $n=2$ and $1.00$ at
-$n=4$, which confirms that the $n\ge4$ collapse is a property of the method
-and not of our port. The remaining difference between the two $n=2$
+$n=4$ within the same 5{,}000-step budget, which confirms that the plateau is
+a property of the method and not of our port. The remaining difference between the two $n=2$
 trajectories over 5000 steps is numerical (the official run does not fix
 the GPU kernels); the first ten steps are identical.
 
@@ -343,27 +336,73 @@ $n$ & $k_0$ & domain points & rel.\ $L^2$ & wall time (s) \\
 \bottomrule
 \end{tabular}
 \caption{Faithful configuration at every row: width 150, depth 3, 5000 Adam
-steps, lr $10^{-3}$, hard boundary, Hammersley sampling, ten points per
-wavelength. The $n=2$ entry is the three-seed baseline mean.}
+steps (the official budget), lr $10^{-3}$, hard boundary, Hammersley
+sampling, ten points per wavelength. The $n=2$ entry is the three-seed
+baseline mean.}
 \label{tab:freq}
 \end{table}
 
 \begin{figure}[h]
 \centering
 \figorbox{figs/fig_frequency.pdf}{0.98\linewidth}
-\caption{(a) Final error against frequency under the faithful configuration.
-(b) At $n=16$ the training loss is constant at mean$(f^2)=k_0^4/4$ for all
-5000 steps, i.e.\ the network never leaves $u\equiv0$.}
+\caption{(a) Final error against frequency under the faithful configuration
+within the official budget. (b) At $n=16$ the training loss is constant at
+mean$(f^2)=k_0^4/4$ for all 5000 steps.}
 \label{fig:freq}
 \end{figure}
 
 A relative error of exactly $1.000$ is not a small error; it is the error
-of the zero function. The training loss confirms this: at $n=16$ it equals
+of the zero function. At $n=16$ the training loss equals
 $2.491\times10^{7}$ at every evaluation, and
-$\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$ for the source at that
-frequency. The network output is zero to machine precision for all 5000
-steps, so the run is not ``training slowly''; it never leaves the trivial
-solution.
+$\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$ for the source at that frequency,
+so the output is zero to machine precision for all 5000 steps.
+
+\subsection{Beyond the official budget: a plateau, not a wall}
+
+Five thousand steps is a budget, not a property of the problem. Running the
+same configuration far past it reveals a plateau followed by a sudden
+escape (Table~\ref{tab:long} and Figure~\ref{fig:escape}).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+$n$ & steps run & escape at & final rel.\ $L^2$ \\
+\midrule
+2 & 5{,}000 & $\approx$1{,}200 & $4.07\times10^{-3}$ \\
+4 & 30{,}000 & 12{,}000 & $0.169$ (still falling) \\
+8 & 50{,}000 & not reached & $1.000$ \\
+\bottomrule
+\end{tabular}
+\caption{Escape times. The $n=2$ escape is from a supervised fit of the exact
+solution (Section~\ref{sec:mech}); the $n=4$ and $n=8$ rows are the PDE loss
+itself.}
+\label{tab:long}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\figorbox{figs/fig_escape.pdf}{0.62\linewidth}
+\caption{Relative $L^2$ against training step. The dashed line marks the
+official 5{,}000-step budget. At $n=4$ the run is flat for 11{,}000 steps and
+then escapes; at $n=8$ it is still flat at 50{,}000.}
+\label{fig:escape}
+\end{figure}
+
+At $n=4$ the loss is exactly $9.070\times10^{4}$ for the first 11{,}000
+steps, falls to $1.65\times10^{3}$ by step 14{,}000, and reaches $0.169$ by
+step 30{,}000, still decreasing. At $n=8$ nothing happens for 50{,}000 steps.
+A supervised fit of the exact solution, a different objective with the same
+network and optimiser, shows the same structure and puts the escape at about
+step 1{,}200 for $n=2$ and 12{,}000 for $n=4$
+(Section~\ref{sec:mech}), which confirms that the plateau belongs to the
+optimisation rather than to the PDE residual.
+
+The escape time grows by roughly a factor of ten per doubling of the
+frequency. This is the quantitative form of the failure: the official
+5{,}000-step budget ends inside the plateau at $n=4$ and an order of
+magnitude short at $n=8$.
 
 \section{Interventions}
 \label{sec:interventions}
@@ -422,7 +461,8 @@ Warm start & $n=4$, initialised from the trained $n=2$ model & $\mathbf{0.506}$ 
 Second seed & $n=4$, seed 1, faithful configuration & $1.000$ \\
 \bottomrule
 \end{tabular}
-\caption{At $n\ge4$ almost nothing changes the outcome. Fourier features
+\caption{Within the 5{,}000-step budget, at $n\ge4$ almost nothing changes
+the outcome. Fourier features
 move the model off zero but to a wrong solution, which is worse than the
 trivial one. The warm start is the only intervention that produces real
 learning.}
@@ -544,10 +584,13 @@ The network at initialisation is such a class. Its output varies on a
 length scale much larger than $1/k_0$, so $Au=\Delta u+k_0^2u$ is a
 low-frequency function and has negligible overlap with the
 $k_0$-frequency source. The measured loss confirms this directly: at
-$n=16$ it equals $2.491\times10^{7}$ at every one of the 5000 evaluations,
-and $\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$. The network is not
-descending slowly towards the solution; it is sitting at the exact minimum
-of the loss over everything it can reach.
+$n=16$ it equals $2.491\times10^{7}$ at every evaluation, and
+$\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$. During the plateau the network is
+not descending slowly towards the solution; it sits at the exact minimum of
+the loss over everything it can reach. The plateau ends when the function
+class changes, and the change is abrupt: at $n=4$ the loss falls from
+$7.9\times10^{4}$ to $1.65\times10^{3}$ between steps 12{,}000 and 14{,}000
+(Figure~\ref{fig:escape}).
 
 This statement is stronger than ``the gradient is small''. The loss cannot
 decrease by any amount without the network leaving the low-frequency class,
@@ -710,15 +753,20 @@ the error by a factor of 1.4 to 3 but does not reach a solution.}
 \end{table}
 
 Domain decomposition is the only intervention besides the warm start that
-improves $n\ge4$ substantially: the error falls from $1.000$ to $0.610$ at
-$n=4$ and to $0.340$ at $n=8$. It does not reach $10^{-2}$ within the same
-step budget, and it costs $S^2$ forward passes per step, so it is not a
-wall-clock win either.
+improves $n\ge4$ substantially, and it does so inside the official budget.
+The comparison that matters is with the plateau of
+Section~\ref{sec:freq}: the single network at $n=8$ is still flat after
+50{,}000 steps, while the decomposed model reaches $0.340$ in 5{,}000. At
+$n=4$ the decomposed error is $0.610$ in 5{,}000 steps, against $1.000$ at
+the same budget and $0.169$ only after 30{,}000. Decomposition shortens the
+escape. It does not reach $10^{-2}$ within this budget, and it costs $S^2$
+forward passes per step, so it is not a wall-clock win either.
 
 \subsection{The quantitative prediction fails}
 
-The mechanism suggests a specific ordering: fewer wavelengths per subnetwork
-should be better. The data contradict it. At $n=4$, $S=4$ leaves one
+If the escape time were controlled only by the number of wavelengths a
+subnetwork must represent, fewer wavelengths per window should be better.
+The data contradict that ordering. At $n=4$, $S=4$ leaves one
 wavelength per window yet is worse than $S=2$ with two wavelengths ($0.721$
 versus $0.610$), while $n=8$ with $S=4$ and two wavelengths per window is
 better than both ($0.340$). The number of wavelengths per subnetwork is
@@ -741,9 +789,10 @@ prediction and the natural next experiment.
 ends at $u\equiv0$, which makes the failures look alike. They are not. The
 \texttt{tanh} failure at $n=2$ has a healthy tangent space (the source
 reachability is the same as with $\sin$), so it is an optimisation
-phenomenon. The $n\ge4$ failure sits at an exact minimum of the loss over the
-low-frequency class, and every optimiser we tried stays there, including
-Gauss--Newton with the full collocation set. The warm start shows that this
+phenomenon. Within the official budget the $n\ge4$ runs sit at an exact minimum of the
+loss over the low-frequency class, and every optimiser we tried stays there,
+including Gauss--Newton with the full collocation set; given enough steps the
+$n=4$ run does leave, at step 12{,}000. The warm start shows that this
 is a basin rather than a wall: the same $n=4$ network, started from the $n=2$
 solution, has a $0.985$ reachable fraction and learns. Reporting only the
 end state would have suggested a single mechanism for both.
@@ -794,24 +843,25 @@ like a success on a training-loss plot.
 
 \section{Conclusion}
 
-The DeepXDE Helmholtz benchmark trains at two wavelengths and fails at
-four. We showed that the failure is not capacity, not loss scaling, not
-the learning-rate schedule, not the optimiser, and not the number of
-steps, and that the zero solution is an exact minimum of the residual loss
-over the network's low-frequency function class, with a barrier that grows
-as $k_0^4$. We also showed which explanations do not survive measurement: a
-static tangent-space reachability measure does not separate the two
-frequencies, and the same measure rules out a representational account of
-the \texttt{tanh} failure at $n=2$, while at $n=4$ it separates the collapsed
-state from the warm-started state ($0.0000$ versus $0.9849$). The failure is
-therefore a low-reachability basin that the initial dynamics do not leave, not
-an intrinsic limit of the architecture at that frequency. Domain decomposition, chosen because the mechanism says the barrier is
-local, is the strongest intervention we found: it cuts the $n=4$ error from
-$1.000$ to $0.610$ and the $n=8$ error to $0.340$, but it is not a solver, and
-its ordering does not follow the quantitative prediction. Inside the regime
-where training succeeds, a simple learning-rate recipe delivers a 30\%
-reduction in time-to-target.
+The DeepXDE Helmholtz benchmark trains at two wavelengths and appears to fail
+at four. We showed that this is a plateau, not a wall: at $n=4$ the loss
+holds exactly its $u\equiv0$ value for 11{,}000 steps, escapes at 12{,}000 and
+reaches $0.169$ by 30{,}000, while $n=8$ is still flat after 50{,}000. The
+escape time grows about tenfold per frequency doubling, so the official
+5{,}000-step budget ends inside the plateau at $n=4$ and an order of
+magnitude short at $n=8$.
 
+We also explained the plateau: over any function class whose image under
+$-\Delta-k_0^2$ is orthogonal to the source the residual loss is minimised by
+$u\equiv0$, and the network starts in such a class. The plateau is robust to
+learning rate and width (40 configurations, all exactly $1.000$), and the
+tangent kernel stiffens as $k_0^4$, consistent with the growth of the escape
+time. Warm start and domain decomposition shorten the escape to $0.506$ and
+$0.340$ within the official budget. Two explanations did not survive
+measurement: a static tangent-space reachability measure does not separate the
+two frequencies at initialisation, and it rules out a representational account
+of the \texttt{tanh} failure. Inside the regime where training succeeds, a
+simple learning-rate recipe delivers a 30\% reduction in time-to-target.
 \appendix
 \section{Reproduction}
 
@@ -858,6 +908,8 @@ $n$ & configuration & group & final rel.\ $L^2$ & t($10^{-2}$) & total (s) \\
 4 & FBPINN, $S=2$ & decomposition & $0.610$ & -- & 336.2 \\
 4 & FBPINN, $S=4$ & decomposition & $0.721$ & -- & 1164.1 \\
 8 & FBPINN, $S=4$ & decomposition & $0.340$ & -- & 1203.1 \\
+4 & sin, 30{,}000 steps & long budget & $0.169$ & -- & 344.5 \\
+8 & sin, 50{,}000 steps & long budget & $1.000$ & -- & 568.3 \\
 \bottomrule
 \end{tabular}
 \caption{Every training run reported in the paper, with final test error,
