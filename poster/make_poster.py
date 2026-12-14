@@ -6,7 +6,7 @@ from pathlib import Path
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.util import Cm, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +59,29 @@ def text(x, y, w, h, runs, size=21, color=DARK, bold=False,
 
 def header(x, y, w, label):
     rect(x, y, w, 2.4, NAVY)
-    text(x + 0.6, y + 0.2, w - 1.2, 2.1, [label], size=29, color=WHITE, bold=True)
+    if " · " not in label:
+        text(x + 0.6, y + 0.2, w - 1.2, 2.1, [label], size=27, color=WHITE,
+             bold=True)
+        return
+    num, _, title = label.partition(" · ")
+    circ = slide.shapes.add_shape(MSO_SHAPE.OVAL, Cm(x + 0.45), Cm(y + 0.22),
+                                  Cm(1.96), Cm(1.96))
+    circ.fill.solid()
+    circ.fill.fore_color.rgb = TEAL
+    circ.line.fill.background()
+    circ.shadow.inherit = False
+    tf = circ.text_frame
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Cm(0)
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    par = tf.paragraphs[0]
+    par.alignment = PP_ALIGN.CENTER
+    run = par.add_run()
+    run.text = num
+    run.font.name = "Arial"
+    run.font.size = Pt(15)
+    run.font.bold = True
+    run.font.color.rgb = WHITE
+    text(x + 3.0, y + 0.2, w - 3.6, 2.1, [title], size=27, color=WHITE, bold=True)
 
 
 def picture(name, x, y, width):
@@ -67,21 +89,38 @@ def picture(name, x, y, width):
 
 
 # ---------------------------------------------------------------- title
-rect(0, 0, 90, 15, NAVY)
-text(3, 1.4, 84, 7, ["Why Helmholtz PINNs Appear to Stall at High Frequency"],
-     size=62, color=WHITE, bold=True)
-text(3, 7.4, 84, 3.4,
+rect(0, 0, 90, 13.2, NAVY)
+text(3, 0.9, 84, 6, ["Why Helmholtz PINNs Appear to Stall at High Frequency"],
+     size=52, color=WHITE, bold=True)
+text(3, 5.8, 84, 3.0,
      ["A plateau, modes the loss cannot see, and a preconditioned fix"],
-     size=29, color=PALE)
-text(3, 11.6, 84, 2.6,
+     size=24, color=PALE)
+text(3, 9.2, 84, 2.4,
      ["Liuming Zeng  ·  SLAI ID 260010268  ·  ME2605 Training Neural Networks, Fall 2026"],
-     size=19, color=PALE)
+     size=17, color=PALE)
 
-rect(0, 15, 90, 7, TEAL)
-text(3, 15.6, 84, 6,
-     ["The official 5,000-step budget ends inside a plateau. Scaling the first layer "
-      "and preconditioning the residual takes n = 8 from 1.000 to 0.102 in the same budget."],
-     size=25, color=WHITE, bold=True)
+# ---------------------------------------------------------------- stat band
+rect(0, 13.2, 90, 10.2, RGBColor(0xF2, 0xF5, 0xF9))
+text(3, 13.8, 84, 2.2,
+     ["Five thousand steps is a budget, not a property of the problem."],
+     size=19, color=TEAL, bold=True)
+
+stats = [
+    ("30.0%", "faster to 10⁻² at n = 2"),
+    ("0.080", "n = 4 error in 5000 steps"),
+    ("0.102", "n = 8 error in 5000 steps"),
+    ("40/40", "configurations stuck at 1.000"),
+]
+for i, (big, small) in enumerate(stats):
+    x = 2.5 + i * 21.8
+    card = rect(x, 16.2, 20.6, 6.8, WHITE)
+    card.line.color.rgb = RGBColor(0xE3, 0xE8, 0xEF)
+    card.line.width = Pt(1)
+    rect(x, 16.2, 20.6, 0.35, TEAL if i % 2 == 0 else NAVY)
+    text(x + 0.6, 16.6, 19.4, 3.6, [big], size=40, color=NAVY, bold=True,
+         align=PP_ALIGN.CENTER)
+    text(x + 0.6, 20.5, 19.4, 2.4, [small], size=14, color=GREY,
+         align=PP_ALIGN.CENTER)
 
 X1, X2, X3, W = 2.0, 31.5, 61.0, 27.0
 
