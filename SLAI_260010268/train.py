@@ -364,7 +364,10 @@ def relative_l2(pred: torch.Tensor, true: torch.Tensor) -> float:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--n", type=int, default=2, help="Number of wavelengths.")
+    parser.add_argument("--n", type=float, default=2.0,
+                        help="Wavelengths across the domain. Half-integers are "
+                             "allowed: k0 = 2*pi*n must be a multiple of pi so "
+                             "that the exact solution vanishes on x, y = 1.")
     parser.add_argument("--activation", choices=["sin", "tanh"], default="sin")
     parser.add_argument("--width", type=int, default=150)
     parser.add_argument("--depth", type=int, default=3)
@@ -492,8 +495,12 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     k0 = 2.0 * math.pi * args.n
-    n_train = args.train_per_wavelength * args.n
-    n_test = args.test_per_wavelength * args.n
+    if abs(k0 / math.pi - round(k0 / math.pi)) > 1e-9:
+        raise SystemExit(
+            "--n must be a multiple of 0.5 so that sin(k0) = 0 on the boundary"
+        )
+    n_train = int(round(args.train_per_wavelength * args.n))
+    n_test = int(round(args.test_per_wavelength * args.n))
 
     if args.precondition and args.sampling != "grid":
         raise SystemExit("--precondition requires --sampling grid (N x N grid).")
