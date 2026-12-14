@@ -937,9 +937,12 @@ reaches $0.0888$ in 5000 steps and 81\,s, against $0.169$ after 30{,}000
 steps for the baseline. At $n=8$ it reaches $0.1975$ in 5000 steps, where the
 baseline is still exactly $1.000$ after 50{,}000. There the method meets a
 floor: 40 points per wavelength gives $0.1931$, 15{,}000 steps gives $0.2022$
-and a first-layer scale of 60 gives $0.2009$. Since doubling the points still
-buys 20\% at $n=4$ and only 2\% at $n=8$, the residual error at $n=8$ is more
-likely network capacity (width 150 for eight wavelengths) than resolution.
+and a first-layer scale of 60 gives $0.2009$. Doubling the points still buys 20\% at $n=4$ and only 2\% at $n=8$, so the
+floor is not resolution; it is not capacity either, since width 256 gives
+$0.2151$ and width 256 with depth 4 gives $0.2156$, both slightly worse than
+the width-150 reference. The remaining candidate is the smoothing of the
+preconditioner: at $n=8$, $\epsilon k_0^2=253$, which flattens exactly the
+modes with $|\mu|$ below that value.
 
 
 \subsection{Ablation}

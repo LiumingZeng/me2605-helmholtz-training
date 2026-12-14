@@ -8,6 +8,23 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — width does not explain the n=8 floor either
+
+Job `SLAI_260010268-width`. Source log:
+`receipt-from-trainning-pool/width.txt`.
+
+| configuration | relL2 |
+|---|---|
+| width 150, depth 3 (reference) | **0.1975** |
+| width 256, depth 3 | 0.2151 |
+| width 256, depth 4 | 0.2156 |
+
+Wider and deeper is slightly worse, so capacity is ruled out. The n=8 error
+floor near 0.2 is invariant to points (20/40 per wavelength), steps (5k/15k),
+first-layer scale (40/60) and width (150/256). The remaining candidate is the
+preconditioner's smoothing: at n=8, eps*k0^2 = 253, which flattens exactly the
+modes with |mu| below that value. `run_eps.sh` tests smaller eps.
+
 ## 2026-12-14 — ablation: the two ingredients are synergistic
 
 Job `SLAI_260010268-ablation`. Source log:
