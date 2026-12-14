@@ -33,8 +33,8 @@ ORANGE = "#E76F51"
 GREY = "#8D99AE"
 
 labels = ["neither", "scale\nonly", "precond.\nonly", "both"]
-n4 = [1.000, 0.620, 1.000, 0.0872]
-n4_err = [0.0, 0.0, 0.0, 0.0062]
+n4 = [1.000, 0.6073, 1.000, 0.0871]
+n4_err = [0.0, 0.0171, 0.0, 0.0062]
 n8 = [1.000, 0.530, 1.000, 0.198]
 colors = [GREY, ORANGE, NAVY, TEAL]
 

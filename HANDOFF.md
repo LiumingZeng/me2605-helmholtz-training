@@ -9,13 +9,17 @@ the baseline or reuse numbers from the chat.
 
 ## 0. Where we are, in one paragraph
 
-The project is finished except for the last two experiment batches, which were
-submitted and are running/awaiting a log. The **report is written and compiled**
-(`report/report.pdf`, 17 pages), the **poster is built** from an HTML template
-(`D:\ME2603FinalProject\ME2605_poster_helmholtz.pdf`, 900×1200 mm), and the repo is
-pushed (`github.com/LiumingZeng/me2605-helmholtz-training`). What remains:
-(1) paste in the ksweep + extra results, (2) update the affected numbers/claims in
-report + poster, (3) re-render the poster, (4) commit.
+The `SLAI_260010268-sweep-extra` job is **still running** and its log is
+arriving in pieces. What the user pasted (`receipt-from-trainning-pool/sweep-extra.txt`)
+is the **last ~32 KB** of the job output (the site's tail): it contains the
+complete 3-seed ablation and the complete n=5 50k run, then n=6 at step 9,000.
+**The k-sweep head is not in the file** (no `=== K-SWEEP END` line); its
+results have to come from `runs/n*_sin_ham_50k_seed0` (scp) or the log head.
+Report + poster have been updated and re-rendered for the ablation seeds
+(audit #20), the audit items #13/#15/#17/#18, and the n=5 result. Remaining:
+k-sweep points (n=2, 2.5, 3, 3.5, 4 at 50k), n=6, 30 pts/λ, FBPINN seeds,
+mode statistics → then the escape figure/table/scaling sentence, the mode-stat
+range, the FBPINN limitation and the ≈80 s/30 ppw Table 1 rows.
 
 ---
 
@@ -51,9 +55,20 @@ n=2: 4.40e-3. **n = 4, 8, 16, 32: exactly 1.000** (the zero solution).
 | n | steps | loss starts to decrease at | final |
 |---|---|---|---|
 | 4 | 30,000 | 12,000 | 0.169 (still falling) |
+| 5 | 50,000 | 25,000 | 1.238 (min 0.741 at 26k) — **resonant** |
 | 8 | 50,000 | never | 1.000 |
 
-n=4 at 50k, and n = 2, 2.5, 3, 3.5, 4, 5, 6 at 50k are being measured in **ksweep**.
+**n=5 is a resonant frequency**: k0² = 100π² is an eigenvalue of −Δ on [0,1]²
+because 6²+8²=10², so the Dirichlet problem has a two-parameter family of
+solutions u* + a sin(6πx)sin(8πy) + b sin(8πx)sin(6πy) and the distance to u*
+is not a convergence measure. The run's loss falls to 77.9 (3.5e-4 of the
+zero-solution value) while the error to u* goes 0.741 → 1.238; do not read it
+as a training failure. **n=2.5 is resonant too (3²+4²=5²)** — when the k-sweep
+data arrives treat its point the same way. n=2, 3, 3.5, 4, 6, 8 are not
+resonant.
+
+n=4 at 50k and n = 2, 2.5, 3, 3.5 at 50k are in the **ksweep head that was cut
+from the pasted log**; n=6 was running (step 9,000, still 1.000 at capture).
 
 ### Interventions
 
@@ -73,9 +88,10 @@ preconditioned residual (sine transform, weight 1/|λ−k0²|, ε=0.005) + 20 po
 5,000 steps, grid sampling. Wall clock 78–81 s vs 345 s for the baseline's 30,000-step
 run at n=4.
 
-Ablation (ε=0.1, 20 pts/λ, 5,000 steps): preconditioner only **1.000**, scale only
-**0.620**, both **0.087** (3 seeds: 0.0803/0.0888/0.0923). Seeds 1–2 for the
-single-ingredient arms are in the running **extra** batch.
+Ablation (ε=0.1, 20 pts/λ, 5,000 steps, **3 seeds per arm** now):
+preconditioner only **1.000** (1.000/1.000/1.000), scale only
+**0.607 ± 0.017** (0.619/0.588/0.615), both **0.087 ± 0.006**
+(0.089/0.092/0.080), neither **1.000**.
 
 ### Diagnostics
 
@@ -107,49 +123,59 @@ n=4 30k); ksweep replaces it with a measured curve.
 
 ---
 
-## 4. What is running / what to do when the log arrives
+## 4. What is done / what is missing
 
-Job `SLAI_260010268-sweep-extra` runs, in order:
+`receipt-from-trainning-pool/sweep-extra.txt` (17:11) is a **tail of the job log**
+(the last ~32 KB). Already received and applied:
 
-1. `run_k_sweep.sh` — n = 2, 2.5, 3, 3.5, 4 at **50,000 steps** (n=8 already exists).
-   Prints a table of "step where loss first < 1".
-2. `run_extra.sh` — (A) ablation seeds 1–2 for base/scale/prec, (B) n=5, n=6 at 50k,
-   (C) n=4 at 30 pts/λ with ε=0.005, (D) FBPINN n=4 S=2 seeds 1–2, (E) Fourier-mode
-   statistics on the three recipe checkpoints.
+- (A) ablation seeds 1–2 → 3-seed arms in report §10.5 Table 13, fig_ablation,
+  poster panel 3/5.
+- (B) n=5 at 50k → resonant-frequency result in report §5.1 Table 5 + paragraph,
+  poster panel 6.
+- Audits #13 (local-GPU qualifier), #15 (≈80 s), #17 (timing caveat), #18
+  (20×2 badge), #20 (3-seed ablation) — done.
 
-When the log arrives:
+**Still missing:**
 
-1. Read the two summary tables at the end of the log.
-2. **Report** updates:
-   - Section 5.1 + Table 5: replace the escape times with the measured ksweep values
-     for all n; state the fitted growth (do not assume 10×).
-   - Section 8.1: "escapes at step 12,000" → keep, add 50k final for n=4.
-   - Section 10: 30 pts/λ result if it beats 0.0701; ablation table + seeds.
-   - Abstract/conclusion: the escape-time sentence.
-3. **Poster** updates:
-   - `poster_html/figs_poster.py`: escape figure → all curves at 50k, consistent axis;
-     re-run it.
-   - `poster_html/build_poster.py`: the scaling bullet, the ablation bar (0.087 vs
-     0.080 note), "20 settings × 2 seeds", "≈80 s", wall-clock caveat, mode-stat
-     range (e.g. "35–45% over 3 seeds" if that is what comes back).
-   - Re-render (section 7), copy to `D:\ME2603FinalProject\ME2605_poster_helmholtz.pdf`.
-4. Commit report + poster PDF/PPTX; push. `SLAI_260010268/RESULTS.md` gets a new entry.
+1. **The k-sweep head**: n = 2, 2.5, 3, 3.5, 4 at 50k. Not in the pasted log
+   (no `=== K-SWEEP END`). Get it by scp of
+   `runs/n{2,2p5,3,3p5,4}_sin_ham_50k_seed0/{metrics.json,history.csv}` or the
+   log head / `logs/ksweep_*.log`. **n=2.5 is resonant** (3²+4²=5²) — mark it;
+   estimate the growth law only from non-resonant points (2, 3, 3.5, 4, 6, 8).
+2. n=6 at 50k (at step 9,000, still 1.000 when the log was captured).
+3. (C) n=4, 30 pts/λ, ε=0.005.
+4. (D) FBPINN n=4 S=2 seeds 1–2.
+5. (E) mode statistics on the 3 recipe checkpoints.
+
+When the rest arrives:
+
+- Report §5.1 / Table 5: add the k-sweep rows and the n=6 row; rewrite the
+  "tenfold per doubling" sentence from the measured points (abstract, intro,
+  §5.1, conclusion); keep n=2.5 / n=5 marked resonant.
+- Report §10: 30 pts/λ row if it beats 0.0701 (and Table 1); §10.1 spurious range
+  (was "35%" from one checkpoint); Limitations: FBPINN n=4 will have 3 seeds,
+  n=8 stays one seed; Table 1.
+- Poster: `figs_poster.py` `escape()` reads only `long2.txt` — make it read the
+  ksweep log + sweep-extra.txt, plot every n to 50k on one axis; replace the
+  scaling bullet in `build_poster.py`; re-render (section 7), copy the PDF;
+  mode-stat range if it fits.
+- `RESULTS.md` entry, commit, push.
 
 ---
 
 ## 5. Known audit items (apply with the new numbers)
 
-| # | where | issue |
-|---|---|---|
-| 13 | report 3.3 | "official code reaches 1.15e-3" lacks the local-GPU qualifier |
-| 14 | poster | "≈1.2k at n=2" is a supervised-fit proxy → replace with the PDE value |
-| 15 | report/poster | 81 s (ε=0.1) vs 78 s (ε=0.005) → write ≈80 s |
-| 16 | report Table 1 | "best 0.0701" may be beaten by 30 pts/λ |
-| 17 | poster | 81 s vs 345 s uses grid 20 pts/λ vs Hammersley 10 pts/λ → add a caveat |
-| 18 | poster badge | "40/40" is 20 settings × 2 seeds → say so |
-| 19 | report 10.1 | "35% spurious" was one checkpoint → use the 3-seed range |
-| 20 | report/poster | ablation single seed → now 3 seeds |
-| 21 | report Limitations | FBPINN n=8 remains single seed (only n=4 gets seeds) |
+| # | where | issue | status |
+|---|---|---|---|
+| 13 | report 3.3 | "official code reaches 1.15e-3" lacks the local-GPU qualifier | done |
+| 14 | poster | "≈1.2k at n=2" is a supervised-fit proxy → replace with the PDE value | pending ksweep |
+| 15 | report/poster | 81 s (ε=0.1) vs 78 s (ε=0.005) → write ≈80 s | done |
+| 16 | report Table 1 | "best 0.0701" may be beaten by 30 pts/λ | pending (C) |
+| 17 | poster | 81 s vs 345 s uses grid 20 pts/λ vs Hammersley 10 pts/λ → add a caveat | done (parenthetical) |
+| 18 | poster badge | "40/40" is 20 settings × 2 seeds → say so | done (20×2) |
+| 19 | report 10.1 | "35% spurious" was one checkpoint → use the 3-seed range | pending (E) |
+| 20 | report/poster | ablation single seed → now 3 seeds | done |
+| 21 | report Limitations | FBPINN n=8 remains single seed (only n=4 gets seeds) | pending (D) |
 
 ---
 

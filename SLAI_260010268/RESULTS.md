@@ -8,6 +8,38 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-14 — ablation seeds and n=5 at 50k (partial sweep-extra log)
+
+Job `SLAI_260010268-sweep-extra`, log
+`receipt-from-trainning-pool/sweep-extra.txt`. The captured log is the last
+~32 KB of the job output: the k-sweep head is missing, and the tail ends at
+n=6 step 9,000 (still 1.000). What is complete so far:
+
+### Ablation, 3 seeds (n=4, 20 points/lambda, grid, 5000 steps, eps=0.1)
+
+| arm | seeds | mean |
+|---|---|---|
+| neither | 1.000 / 1.000 / 1.000 | 1.000 |
+| scale only | 0.6195 / 0.5877 / 0.6146 | **0.607 +/- 0.017** |
+| precondition only | 1.000 / 1.000 / 1.000 | 1.000 |
+| both | 0.0888 / 0.0923 / 0.0803 | **0.087 +/- 0.006** |
+
+### n=5 at 50,000 steps — a resonant frequency
+
+- loss 2.256e5 until step 24,000; starts decreasing at 25,000.
+- relL2: 0.848 at 25k, min 0.741 at 26k, then rises to 1.238 at 50k;
+  final loss 77.9 (3.5e-4 of the zero-solution value, still falling).
+- **n=5 is resonant.** k0^2 = 100 pi^2 is an eigenvalue of -Delta on
+  [0,1]^2 because 6^2 + 8^2 = 10^2, so ker(-Delta - k0^2) contains
+  sin(6 pi x) sin(8 pi y) and sin(8 pi x) sin(6 pi y). The Dirichlet
+  problem has a two-parameter family of solutions
+  u* + a sin(6 pi x) sin(8 pi y) + b sin(8 pi x) sin(6 pi y).
+  The run is consistent with drift along this family, and relL2 to u* is
+  not a convergence measure at this frequency. Do not read the n=5 final
+  as a training failure.
+- For the same reason n=2.5 is resonant (3^2 + 4^2 = 5^2): treat its
+  k-sweep point the same way. n=2, 3, 3.5, 4, 6, 8 are not resonant.
+
 ## 2026-12-14 — three seeds for the final recipe
 
 Job `SLAI_260010268-seeds`. Source log:

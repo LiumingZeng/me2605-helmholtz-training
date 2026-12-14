@@ -271,7 +271,8 @@ optimiser all match the official implementation.}
 \label{tab:audit}
 \end{table}
 
-The official code reaches $1.15\times10^{-3}$ at $n=2$ and $1.00$ at
+The official code, run on a local GPU for this check, reaches
+$1.15\times10^{-3}$ at $n=2$ and $1.00$ at
 $n=4$ within the same 5{,}000-step budget, which confirms that the plateau is
 a property of the method and not of our port. The remaining difference between the two $n=2$
 trajectories over 5000 steps is numerical (the official run does not fix
@@ -413,12 +414,15 @@ $n$ & steps run & escape at & final rel.\ $L^2$ \\
 \midrule
 2 & 5{,}000 & $\approx$1{,}200 & $4.07\times10^{-3}$ \\
 4 & 30{,}000 & 12{,}000 & $0.169$ (still falling) \\
+5 & 50{,}000 & 25{,}000 & $1.238$ (min.\ $0.741$)$^\dagger$ \\
 8 & 50{,}000 & not reached & $1.000$ \\
 \bottomrule
 \end{tabular}
 \caption{Escape times. The $n=2$ escape is from a supervised fit of the exact
-solution (Section~\ref{sec:mech}); the $n=4$ and $n=8$ rows are the PDE loss
-itself.}
+solution (Section~\ref{sec:mech}); the other rows are the PDE loss itself.
+$^\dagger$$n=5$ is a resonant frequency: the Dirichlet problem has a
+two-parameter family of solutions, so the distance to $u^\star$ is not a
+convergence measure (text below).}
 \label{tab:long}
 \end{table}
 
@@ -434,6 +438,20 @@ then escapes; at $n=8$ it is still flat at 50{,}000.}
 At $n=4$ the loss is exactly $9.070\times10^{4}$ for the first 11{,}000
 steps, falls to $1.65\times10^{3}$ by step 14{,}000, and reaches $0.169$ by
 step 30{,}000, still decreasing. At $n=8$ nothing happens for 50{,}000 steps.
+At $n=5$ the loss holds its zero-solution value $2.256\times10^{5}$ until
+step 24{,}000 and starts to decrease at 25{,}000. This frequency is resonant:
+$k_0^2=100\pi^2$ is an eigenvalue of $-\Delta$ on $[0,1]^2$ because
+$6^2+8^2=10^2$, so the kernel of $-\Delta-k_0^2$ is spanned by
+$\sin(6\pi x)\sin(8\pi y)$ and $\sin(8\pi x)\sin(6\pi y)$, and the Dirichlet
+problem has the two-parameter family of solutions
+$u^\star+a\sin(6\pi x)\sin(8\pi y)+b\sin(8\pi x)\sin(6\pi y)$. The run
+reflects this non-uniqueness: the loss falls to $77.9$, $3.5\times10^{-4}$ of
+its initial value, while the distance to the prescribed $u^\star$ falls only
+to $0.741$ at step 26{,}000 and then rises to $1.238$ at step 50{,}000. This
+is the exact limit of the near-null-mode blindness of
+Section~\ref{sec:precond}. We therefore do not interpret the $n=5$ run as a
+training failure, and the main frequency set $n=2,4,8,16,32$ is free of
+resonances (a power of two is not a sum of two positive squares).
 A supervised fit of the exact solution, a different objective with the same
 network and optimiser, shows the same structure and puts the escape at about
 step 1{,}200 for $n=2$ and 12{,}000 for $n=4$
@@ -825,7 +843,8 @@ $n=8$ the training residual is $0.8\%$ of the source while the test error is
 $0.340$, the same residual--error decoupling that appears in
 Section~\ref{sec:mech}. We tested the third prediction: raising the
 collocation density from 20 to 40 points per wavelength changes $0.620$ to
-$0.619$, so under-resolution is not the explanation. The decoupling is the
+$0.619$ (seed 0; the three-seed spread at 20 points is $0.588$--$0.619$), so
+under-resolution is not the explanation. The decoupling is the
 near-null-mode blindness of Section~\ref{sec:precond}.
 
 
@@ -872,7 +891,8 @@ Modes near the circle cost a fraction of the target.}
 The loss therefore cannot see the spurious modes, which is why the training
 residual falls by three orders of magnitude while the error stalls at
 $0.6$--$0.9$. It also explains why adding collocation points does not help:
-40 points per wavelength gives $0.619$ against $0.620$ at 20.
+40 points per wavelength gives $0.619$ against $0.620$ at 20 (seed 0; the
+three-seed mean at 20 is $0.607\pm0.017$).
 
 \subsection{The discrete grid has its own near-null space}
 
@@ -950,7 +970,8 @@ The single-network recipe is the strongest result of the study. At $n=4$ with
 the default smoothing it reaches $0.0888$ in 5000 steps and 81\,s, against
 $0.169$ after 30{,}000 steps for the baseline; with $\epsilon=0.005$ the
 three-seed mean is $0.0798\pm0.0059$. In wall-clock terms the $n=4$ run
-takes 81\,s against 345\,s for the baseline's 30{,}000-step run, at a lower
+takes about 80\,s (78--81\,s across the settings) against 345\,s for the
+baseline's 30{,}000-step run, at a lower
 error, so the improvement is both in steps and in time.
 
 At $n=8$ the first result was $0.1975$, and it did not move under three
@@ -978,9 +999,9 @@ Neither works alone.
 $n$ & first-layer scale & preconditioner & rel.\ $L^2$ \\
 \midrule
 4 & off & off & $1.000$ \\
-4 & 20 & off & $0.620$ \\
+4 & 20 & off & $0.619/0.588/0.615$ ($0.607\pm0.017$) \\
 4 & off & on & $1.000$ \\
-4 & 20 & on & $\mathbf{0.0803/0.0888/0.0923}$ (3 seeds) \\
+4 & 20 & on & $0.089/0.092/0.080$ ($\mathbf{0.087\pm0.006}$) \\
 \midrule
 8 & off & on & $1.000$ \\
 8 & 40 & off & $0.530$ \\
@@ -988,7 +1009,8 @@ $n$ & first-layer scale & preconditioner & rel.\ $L^2$ \\
 \bottomrule
 \end{tabular}
 \caption{Ablation at 20 points per wavelength, 5000 steps and the default
-smoothing ($\epsilon=0.1$). The
+smoothing ($\epsilon=0.1$). The $n=4$ rows are three seeds (seed values and
+mean$\pm$std); the $n=8$ rows are one seed. The
 first-layer scale alone escapes the plateau but converges to a wrong
 solution; the preconditioner alone never escapes; together they reach
 $0.087\pm0.006$ at $n=4$.}
@@ -1011,8 +1033,8 @@ plateau: the supervised fit with a normal initialisation needs about
 12{,}000 steps to escape, and this budget is 5{,}000, so the error stays at
 $1.000$. With the first-layer scale alone the network leaves the plateau in
 a few hundred steps, but the plain residual cannot see the near-null modes,
-so it settles at $0.62$. The scale buys the escape and the preconditioner
-selects the solution.
+so it settles at $0.607\pm0.017$ (three seeds, range $0.588$--$0.619$). The
+scale buys the escape and the preconditioner selects the solution.
 
 Domain decomposition and preconditioning do not combine. FBPINN alone gives
 $0.610$ at $n=4$ and $0.340$ at $n=8$; with the preconditioned residual it
