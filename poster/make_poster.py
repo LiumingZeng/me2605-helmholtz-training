@@ -3,7 +3,6 @@
 
 from pathlib import Path
 
-import qrcode
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -171,8 +170,8 @@ text(X3, 65.0, W, 12, [
     "and no escape at all at n = 8.",
 ], size=18, space_after=6)
 
-header(X3, 80, W, "Takeaway")
-text(X3, 83.0, W, 18, [
+header(X3, 88, W, "Takeaway")
+text(X3, 91.0, W, 18, [
     "“It does not train” is a statement about a budget: 5,000 steps sits inside a "
     "plateau whose length grows ~10× per doubling of the frequency.",
     "The residual is blind near |k| = k₀. Preconditioning fixes it, but only on a grid "
@@ -195,12 +194,6 @@ text(X1, 91, W, 6,
      ["All numbers come from the scripts and logs in the repository."],
      size=16, color=GREY)
 
-qr = qrcode.make("https://github.com/LiumingZeng/me2605-helmholtz-training")
-qr_path = OUT / "qr.png"
-qr.save(str(qr_path))
-slide.shapes.add_picture(str(qr_path), Cm(X3 + 9.5), Cm(102), width=Cm(8.5))
-text(X3, 111.0, W, 4, ["github.com/LiumingZeng/me2605-helmholtz-training"],
-     size=13, color=GREY, align=PP_ALIGN.CENTER)
 
 
 rect(0, 114, 90, 6, NAVY)

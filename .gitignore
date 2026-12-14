@@ -18,3 +18,9 @@ runs/
 # downloaded run artifacts (21 MB, not source)
 remote_runs/
 report/figs/*.png
+
+# local render/scratch files
+report/*.png
+report/report.txt
+poster/poster_text.txt
+poster/qr.png

@@ -1,82 +1,113 @@
-# ME2605 Final Project — Spectral Bias or Operator Conditioning in High-Frequency Helmholtz PINNs
+# ME2605 Final Project — Why High-Frequency Helmholtz PINNs Appear to Stall
 
 **Course:** ME2605 Training Neural Networks, Fall 2026  
-**Author:** Liuming Zeng
+**Author:** Liuming Zeng · SLAI ID 260010268  
+**Report:** [`report/report.pdf`](report/report.pdf) · **Poster:** [`poster/poster.pdf`](poster/poster.pdf)
 
-> **Project status / handoff:** [HANDOFF.md](HANDOFF.md). Read this first when
-> resuming after a context compaction; it records the baseline definition,
-> valid/retracted results, file map, job workflow and next actions.
+A mechanism study (project type B) with an A-style ≥10% time-to-target result.
 
-## Research question
+## Summary
 
-High-wavenumber Helmholtz problems are a standard stress test for physics-informed neural
-networks (PINNs). Two mechanisms are usually blamed: the spectral bias of smooth activations,
-and the ill-conditioning of the indefinite Helmholtz operator. This project separates them with
-two controlled regimes and a frequency/activation grid, then tests whether the diagnosis yields
-a training recipe that cuts time-to-target by at least 10%.
+We reproduce the official DeepXDE 2D Helmholtz benchmark exactly — same Hammersley
+points, same initial weights, same initial loss, and ten bitwise-identical Adam
+steps — and show that its apparent collapse at `n ≥ 4` is a **plateau, not a wall**.
+At `n = 4` the training loss holds its `u ≡ 0` value for 11,000 steps, escapes at
+step 12,000 and reaches `0.169` by step 30,000; at `n = 8` it is still flat after
+50,000 steps. The escape time grows about tenfold per doubling of the frequency, so
+the official 5,000-step budget ends inside the plateau.
 
-## Baseline
+The plateau is exact: over any function class whose image under `−Δ − k₀²` is
+orthogonal to the source, the residual loss is minimised by `u ≡ 0`, and the
+network's low-frequency initialisation is such a class. Once a run escapes, a second
+problem appears: the loss is nearly blind to modes near `|k| = k₀`, whose Helmholtz
+multiplier `μ = λk + λl − k₀²` is small, so fast escapes converge to wrong solutions.
 
-The baseline is the official DeepXDE 2D Helmholtz Dirichlet example:
+A **Dirichlet-preconditioned residual** (sine transform, weight `1/|λ − k₀²|`)
+combined with a **scaled first layer** and **20 points per wavelength** reaches
+`0.080 ± 0.006` at `n = 4` and `0.102 ± 0.002` at `n = 8` in 5,000 steps, where the
+baseline is exactly `1.000`. At `n = 2`, a peak learning rate of `5×10⁻³` with
+cosine decay cuts the time to `10⁻²` from `44.0 s` to `30.8 s` (−30.0%, every seed
+≥ 10%).
 
-<https://github.com/lululxvi/deepxde/blob/master/examples/pinn_forward/Helmholtz_Dirichlet_2d.py>
+## Headline results
 
-- Domain `[0,1]^2`, Dirichlet `u=0`, hard boundary factor `x(1-x)y(1-y)`.
-- Exact solution `u = sin(k0 x) sin(k0 y)`, `k0 = 2*pi*n`; source `f = k0^2 sin(k0 x) sin(k0 y)`.
-- Network `[2,150,150,150,1]`, 10 collocation points per wavelength, 5000 Adam steps, lr `1e-3`.
-- Official activation: `sin`; the standard PINN baseline replaces it with `tanh`.
+| Experiment | Result |
+|---|---|
+| A-type, `n = 2`, 3 seeds | 44.0 s → **30.8 s** to `10⁻²` (30.0%); final `4.4×10⁻³` → `1.8×10⁻³` |
+| Faithful frequency map, 5,000 steps | `n = 2`: `4.4×10⁻³`; `n = 4,8,16,32`: **1.000** |
+| Escape time (long runs) | ≈1,200 / 12,000 / >50,000 steps at `n = 2 / 4 / 8` |
+| Learning-rate × width grid | all **40** configurations exactly `1.000` at `n = 4` |
+| Warm start from `n = 2` | `0.506` at `n = 4` |
+| Domain decomposition (FBPINN) | `0.610` at `n = 4`, `0.340` at `n = 8` |
+| **Preconditioned recipe** | **`0.080 ± 0.006`** at `n = 4`, **`0.102 ± 0.002`** at `n = 8` |
 
-A minimal PyTorch reproduction is in `code/scripts/baseline.py`.
+The one proposal target that was **not** reached is `10⁻²` at `n = 4`; the best is
+`0.0701` at 40 points per wavelength. The report states this explicitly (Table 1).
 
-## Pilot results (RTX 5070 12GB, single seed)
-
-These are single-seed pilot numbers; final runs will be on the SLAI cluster and will be
-re-measured with three seeds.
-
-| Setting | Final rel. L2 | Time | Time to 1e-2 |
-|---|---|---|---|
-| n=2, tanh | 1.71 | 75.2 s | never |
-| n=2, sin (official) | 5.60e-3 | 52.2 s | 35.9 s |
-| n=4, tanh | 1.00 | 96.7 s | never |
-| n=4, sin | 1.00 | 100.4 s | never |
-
-The `tanh` PINN fails even at `n=2`; the official `sin` activation reaches `1e-2` in 35.9 s and
-`5.6e-3` in 52.2 s. At `n=4` both baselines collapse to the zero output (the loss equals the
-source-only loss).
-
-## Planned experiments
-
-- **Regimes:** frequency-scaled (`k0=2*pi*n`, `u=sin(k0 x) sin(k0 y)`) vs. fixed-solution
-  (`u=sin(pi x) sin(3 pi y)`, vary `k0` independently).
-- **Grid:** `n in {2,3,4,6,8}`; activation in `{tanh, sin, SIREN, tanh+Fourier}`;
-  width `{150,256}`, depth `{3,4,6}`; 3 seeds.
-- **Diagnostics:** empirical NTK spectrum/condition number, Hessian/Gauss-Newton eigenvalues,
-  FFT error spectrum, per-layer gradient norms.
-- **Interventions:** SIREN/Fourier features, curriculum on `n`, source normalization, RAD/RAR
-  adaptive sampling, Helmholtz-symbol preconditioning, AdamW + warmup/cosine, L-BFGS fine-tune.
-- **Targets:** at `n=2`, reach `1e-2` in <= 32.3 s (>=10% faster than 35.9 s); at `n=4`, reach
-  `1e-2` where both baselines fail.
-
-## Quick start
-
-```powershell
-# from code/
-D:\venvs\me2605-pinn\Scripts\python.exe scripts\baseline.py --n 2 --activation sin
-D:\venvs\me2605-pinn\Scripts\python.exe scripts\baseline.py --n 2 --activation tanh
-D:\venvs\me2605-pinn\Scripts\python.exe scripts\baseline.py --n 4 --activation sin
-```
-
-The script prints per-100-step loss/relative L2 and a final JSON summary with
-`time_to_1e-2_s` and `time_to_1e-3_s`.
-
-## Repository structure
+## Repository layout
 
 ```
-proposal/    Proposal (LaTeX + PDF)
-code/        Baseline reproduction and experiments
+SLAI_260010268/      training code, job scripts, results log
+  train.py           baseline / recipe / first-layer scale / Dirichlet preconditioner
+  fbpinn.py          domain decomposition (S, windows, local coordinates, preconditioner)
+  ngd_finetune.py    dual Gauss–Newton, plus --diagnose (tangent-space spectrum)
+  verify_n4.py       checks that rule out an implementation bug
+  run_*.sh           resume-safe job scripts (see below)
+  RESULTS.md         every result, including retracted claims and why
+report/              LaTeX source, compiled PDF, figure scripts
+poster/              90×120 cm poster (PPTX + PDF) and its generator
+proposal/            submitted proposal
+HANDOFF.md           status / handoff notes
 ```
 
-## Status
+## Reproducing
 
-Proposal + baseline reproduction. The frequency/activation grid and diagnostics will be added
-during the project.
+All training runs are launched by shell scripts that source the Ascend environment and
+skip any step whose `runs/<name>/metrics.json` already exists:
+
+| script | what it runs |
+|---|---|
+| `run_all.sh` | frequency map, A-type comparison, first batch |
+| `run_precond.sh` | preconditioned recipe (single network and FBPINN) |
+| `run_ablation.sh` | scale × preconditioner ablation, 3 seeds |
+| `run_eps.sh`, `run_eps2.sh` | preconditioner smoothing sweep |
+| `run_sweep_grid.sh` | 80-run learning-rate × width sweep, two dies in parallel |
+| `run_fbpinn.sh`, `run_long.sh`, `run_escape.sh`, `run_width_n8.sh`, `run_seeds.sh` | supporting runs |
+
+Single runs can be launched directly, e.g.
+
+```bash
+python train.py --n 4 --activation sin --sampling hammersley --steps 5000
+python train.py --n 4 --sampling grid --precondition --precond-eps 0.005 \
+                --first-layer-scale 20 --train-per-wavelength 20
+python fbpinn.py --n 8 --subdomains 4 --width 64 --lr 5e-3 --steps 5000
+python ngd_finetune.py --checkpoint runs/n4_sin_ham_seed0/model.pt --diagnose
+```
+
+`runs/` holds `metrics.json`, `history.csv` and (where applicable) `diagnosis.json`
+and `model.pt` for every run.
+
+## Hardware
+
+All efficiency measurements are on one **Ascend 910** card (two dies), CANN 8.3.RC1,
+Python 3.9.9, PyTorch 2.8.0 + torch_npu 2.8.0. Local timings (used only for numerical
+validation) are never compared with NPU timings.
+
+## Documents
+
+- [`report/report.pdf`](report/report.pdf) — 17-page report.
+- [`poster/poster.pdf`](poster/poster.pdf) — 90×120 cm poster.
+- [`SLAI_260010268/RESULTS.md`](SLAI_260010268/RESULTS.md) — full result log,
+  including the three claims that were later retracted and the measurements that
+  overturned them.
+- [`HANDOFF.md`](HANDOFF.md) — working method, file map, job workflow.
+
+## Known limitations
+
+- One equation, one geometry, constant coefficients, smooth source.
+- The A-type result covers `n = 2`; at `n ≥ 4` the comparison is in steps-to-error,
+  because the baseline needs 30,000 steps to reach `0.169`.
+- The preconditioner requires a structured grid (it cannot use the Hammersley points)
+  and does not combine with the windowed domain-decomposition model.
+- The static tangent-space diagnostic does **not** separate `n = 2` from `n = 4`; the
+  paper reports that negative result rather than hiding it.
