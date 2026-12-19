@@ -1,18 +1,23 @@
 #!/bin/bash
-# Scale-up: n=8 (6,400 collocation points), width 256, depth 4, 10k steps.
+# Scale-up batch: bigger grids (40/80 pts/lambda), higher frequencies
+# (n=16/32), 3D Helmholtz, wider networks.  Uses every visible device
+# (up to 4 cards = 8 dies) as a worker slot.
 #
-# Submit as a training job with:
 #   cd /mnt/model/NN_Training/260010268/SLAI_260010268
 #   bash run_scaleup.sh
+#
+# Resume-safe: a task whose metrics.json exists is skipped, so a cut job can
+# be restarted by resubmitting the same command.
 
-export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
 cd /mnt/model/NN_Training/260010268/SLAI_260010268
+source ./env.sh || exit 1
 
-run() {
-  echo "===== RUN: $* ====="
-  python train.py "$@"
-}
+STAMP=$(date +%Y%m%d_%H%M%S)
+mkdir -p logs
+LOG="logs/scaleup_${STAMP}.log"
 
-run --n 8 --activation sin --width 256 --depth 4 --steps 10000 --seed 0
-run --n 8 --activation tanh --width 256 --depth 4 --steps 10000 --seed 0
+echo "=== SCALEUP START $(date -Is) host=$(hostname) ===" | tee -a "$LOG"
+echo "ASCEND_RT_VISIBLE_DEVICES=${ASCEND_RT_VISIBLE_DEVICES:-<unset>}" | tee -a "$LOG"
+"$PY" -u scaleup.py 2>&1 | tee -a "$LOG"
+echo "=== SCALEUP END $(date -Is) ===" | tee -a "$LOG"
+echo "log: $LOG"

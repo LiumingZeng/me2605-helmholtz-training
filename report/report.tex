@@ -44,7 +44,7 @@ consecutive Adam steps, and show that the collapse is a plateau rather than a
 wall: at $n=4$ the training loss holds its $u\equiv0$ value for the first
 11{,}000 steps, escapes at step 12{,}000, and reaches a relative error of
 $0.169$ by step 30{,}000 ($0.040$ by 50{,}000); at $n=8$ it is still flat
-after 50{,}000 steps. The escape time grows about tenfold per frequency
+after 50{,}000 steps. The escape time grows about twelvefold per frequency
 doubling (1{,}000 steps at $n=2$, 12{,}000 at $n=4$, 28{,}000 at $n=6$, more
 than 50{,}000 at $n=8$), so the official 5{,}000-step budget ends inside the
 plateau. We explain the plateau exactly:
@@ -53,7 +53,7 @@ the source the residual loss is minimised by $u\equiv0$, and the network's
 low-frequency initialisation is such a class. A $5\times4$ grid of learning
 rates and widths returns exactly $1.000$ in all 40 configurations at $n=4$,
 so the plateau is not a tuning artefact, and the largest eigenvalue of the
-tangent kernel grows as $k_0^4$, which is consistent with the tenfold growth
+tangent kernel grows as $k_0^4$, which is consistent with the twelvefold growth
 of the escape time. Among the interventions, a warm start from the $n=2$ solution and domain
 decomposition shorten the escape ($0.506$ and $0.340$ within the
 5{,}000-step budget), while a static tangent-space reachability measure is
@@ -101,7 +101,7 @@ questions in the project proposal.
 
 Our answers, in short. The apparent $n\ge4$ collapse is a plateau. The loss
 holds exactly its $u\equiv0$ value for a number of steps that grows about
-tenfold per frequency doubling, so the official 5{,}000-step budget ends
+twelvefold per frequency doubling, so the official 5{,}000-step budget ends
 inside the plateau at $n=4$ and an order of magnitude short at $n=8$. The
 plateau is exact, not slow descent: over the network's low-frequency function
 class the loss is minimised at $u\equiv0$. The $n=2$ gap between activations
@@ -124,8 +124,8 @@ to how far the error can be pushed instead.
   ten Adam steps (all bitwise identical), so that later comparisons are not
   confounded by an implementation mismatch.
 \item A complete frequency map $n=2,4,8,16,32$ under the faithful
-  configuration, and a measurement of the escape time at $n=2,4,8$ showing
-  that it grows about tenfold per frequency doubling. This turns ``$n=4$ does
+  configuration, and a measurement of the escape time across $n=2,\dots,8$
+  showing that it grows about twelvefold per frequency doubling. This turns ``$n=4$ does
   not train'' into ``the official budget ends inside the plateau''.
 \item A $5\times4$ learning-rate and width grid at each frequency: all 40
   configurations return exactly $1.000$ at $n=4$, so the plateau is not a
@@ -453,10 +453,11 @@ steps, falls to $1.65\times10^{3}$ by step 14{,}000, reaches $0.169$ by step
 30{,}000 and $3.99\times10^{-2}$ by step 50{,}000; at $n=8$ nothing happens
 for 50{,}000 steps.
 
-The measured doublings support the tenfold-per-doubling estimate:
-$1{,}000\to12{,}000$ for $n=2\to4$ ($\times12$) and $2{,}000\to28{,}000$ for
-$n=3\to6$ ($\times14$); the $n=4\to8$ doubling is censored at 50{,}000
-($>4.2\times$). This is the quantitative form of the failure: the official
+The measured doublings give factors of 12 ($n=2\to4$:
+$1{,}000\to12{,}000$), 12.5 ($n=2.5\to5$) and 14 ($n=3\to6$:
+$2{,}000\to28{,}000$), i.e.\ roughly twelvefold per doubling; the $n=4\to8$
+doubling is censored at 50{,}000 ($>4.2\times$). This is the quantitative
+form of the failure: the official
 5{,}000-step budget ends inside the plateau at $n=4$ and an order of magnitude
 short at $n=8$.
 
@@ -1148,7 +1149,7 @@ at four. We showed that this is a plateau, not a wall: at $n=4$ the loss
 holds exactly its $u\equiv0$ value for 11{,}000 steps, escapes at 12{,}000,
 reaches $0.169$ by 30{,}000 and $0.040$ by 50{,}000, while $n=8$ is still flat
 after 50{,}000. Across a sweep of eight frequencies the escape step grows
-about tenfold per doubling ($1{,}000$ steps at $n=2$, $12{,}000$ at $n=4$,
+about twelvefold per doubling ($1{,}000$ steps at $n=2$, $12{,}000$ at $n=4$,
 $28{,}000$ at $n=6$; not reached at $n=8$), so the official 5{,}000-step
 budget ends inside the plateau at $n=4$ and an order of magnitude short at
 $n=8$.
