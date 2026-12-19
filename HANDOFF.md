@@ -23,6 +23,46 @@ for an extra curve figure (scp `logs/ksweep_*.log`).
 
 ---
 
+## 0.1 Scale-up stage (2026-12-19, deadline ~3 days)
+
+Teacher asked for **compute/scale-up**: bigger grids and bigger problems (not
+more parallel small runs). Up to **4 cards** available. Committed `0099be2`.
+
+New files in `SLAI_260010268/`:
+
+- `train3d.py` — 3D Helmholtz on [0,1]^3: u*=sin(k0x)sin(k0y)sin(k0z),
+  f = 2 k0^2 u*, hard bc x(1-x)y(1-y)z(1-z), Glorot init, Adam, optional 3D
+  Dirichlet sine-transform preconditioner (mu = lam_k+lam_l+lam_m-k0^2).
+  Verified by `verify3d.py` locally: exact-solution residual 1.5e-5 (n=2) /
+  6.6e-5 (n=4); preconditioner ratios match (8,8,8) / (4,4,4) / (3,4,5).
+- `scaleup.py` — 4-card worker pool. Reads ASCEND_RT_VISIBLE_DEVICES
+  (comma list; each entry = one die slot), launches tasks concurrently,
+  skips any run whose metrics.json exists, logs to logs/scaleup/<name>.log,
+  prints a summary table at the end.
+  - Phase A (32 tasks, longest first): S1 n=16 s{40,80,160} ppw20 eps.005
+    seed0, n=32 s{80,160,320} ppw20 seed0; S2 n=4 ppw{40,80} x 3 seeds,
+    n=8 ppw{40,80} x 3 seeds, controls n=4/n=8 ppw40 baseline (no precond,
+    no scale); S3 3D n2 base ppw10, n2 recipe ppw20 s10, n4 base ppw10,
+    n4 recipe ppw20 s20 seed0; S4 w256 d4 n4 + n8 x 3 seeds, w512 d3
+    n4 + n8 seed0.
+  - Phase B (after A): seeds 1–2 for the best first-layer scale at n=16 and
+    n=32; 3D n4 recipe seeds 1–2 if it trained (else an s40 probe); last,
+    optional n=64 s320 ppw20 seed0 (1.64M pts, may be slow/OOM).
+  - Task names: `runs/su_*` (2D), `runs3d/su3d_*` (3D).
+- `run_scaleup.sh` — launcher: cd → `source ./env.sh` → `"$PY" -u scaleup.py`.
+
+Submit with **4 cards**; startup:
+
+```bash
+cd /mnt/model/NN_Training/260010268/SLAI_260010268 && sed -i 's/\r$//' run_scaleup.sh && bash run_scaleup.sh
+```
+
+When the log arrives: read the `=== SCALEUP SUMMARY ===` table at the end
+(and the `[ok]/[FAIL] name slot time` lines); if the job was cut, resubmit
+the same command (resume-safe).
+
+---
+
 ## 1. Project definition
 
 - ME2605 final project, **type B mechanism study + A-style ≥10% speed-up**.
