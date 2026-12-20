@@ -8,6 +8,64 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-20 — scale-up batch (4 cards = 8 dies, 39 runs, 14:37–16:04)
+
+Job `6f262120-2a3a-48b6-a8d0-413c67bfb4a2` (host 10.1.30.14, devices 8–15),
+source log `receipt-from-trainning-pool/scaleup.txt`. 39 runs in 87 min
+(8 concurrent slots, one per die). Recipe = first-layer scale, Dirichlet
+preconditioned residual eps=0.005, grid sampling 20 pts/lambda, Adam lr 1e-3,
+5,000 steps unless stated.
+
+### S1 frequency scale-up (20 pts/lambda, grid, recipe)
+
+| n | grid | first-layer scale | final relL2 |
+|---|---|---|---|
+| 16 | 320^2 = 102,400 | 40 | 1.000 (fails) |
+| 16 | | 80 | 0.1496 (seed 0) |
+| 16 | | 160 | **0.1374 +/- 0.0036** (3 seeds: 0.1396/0.1333/0.1393) |
+| 32 | 640^2 = 409,600 | 80 | 1.000 (fails) |
+| 32 | | 160 | **0.2235 +/- 0.0095** (3 seeds: 0.2190/0.2344/0.2170) |
+| 32 | | 320 | 0.2297 (seed 0) |
+| 64 | 1280^2 = 1,638,400 | 320 | 0.4084 (seed 0, 3,661 s) |
+
+The first-layer scale threshold doubles with n (5n rule: 20 at n=4, 40 at
+n=8, 80 at n=16, 160 at n=32, 320 at n=64); below it the run stays at 1.000.
+Error grows with frequency at fixed budget: 0.080 (4) -> 0.102 (8) ->
+0.137 (16) -> 0.224 (32) -> 0.408 (64).
+
+### S2 grid scale-up (fixed n, eps=0.005, scale 20 / 40)
+
+| n | 20 pts/lambda | 40 pts/lambda | 80 pts/lambda | grid control (40 ppw, no precond/scale) |
+|---|---|---|---|---|
+| 4 | 0.0798 +/- 0.0059 (3) | **0.0686 +/- 0.0013** (3) | 0.0693 +/- 0.0021 (3) | 1.000 |
+| 8 | 0.1018 +/- 0.0018 (3) | 0.0988 +/- 0.0010 (3) | 0.0984 +/- 0.0009 (3) | 1.000 |
+
+Resolution helps a little (n=4: 14%, saturates at 40 ppw; n=8: 3%) and a
+bigger grid alone does not leave the plateau (controls 1.000).
+
+### S3 3D Helmholtz (train3d.py, [0,1]^3)
+
+| setting | grid | final relL2 |
+|---|---|---|
+| n=2 baseline, 10 pts/lambda | 20^3 = 8,000 | 0.314 (seed 0) |
+| n=2 recipe, 20 pts/lambda, scale 10 | 40^3 = 64,000 | 0.156 (seed 0) |
+| n=4 baseline, 10 pts/lambda | 40^3 = 64,000 | 1.000 (seed 0) |
+| n=4 recipe, 20 pts/lambda, scale 20 | 80^3 = 512,000 | **0.2966 +/- 0.0178** (3 seeds: 0.2772/0.3001/0.3124) |
+
+The plateau reproduces in 3D (n=4 baseline 1.000) and the recipe still
+reduces the error to 0.30 (vs 0.08 in 2D); 3D n=2 only reaches 0.31 (base) /
+0.16 (recipe) within 5,000 steps, so 3D is simply harder at this budget.
+
+### S4 network scale-up (recipe, 20 pts/lambda)
+
+| n | width 150 depth 3 | width 256 depth 4 | width 512 depth 3 |
+|---|---|---|---|
+| 4 | 0.0798 +/- 0.0059 | 0.1044 +/- 0.0243 | 0.0779 (1 seed) |
+| 8 | 0.1018 +/- 0.0018 | 0.1410 +/- 0.0255 | 0.1508 (1 seed) |
+
+Wider/deeper networks do not help (sometimes worse): capacity is not the
+bottleneck at this budget.
+
 ## 2026-12-14 — sweep-extra job finished (final log summary)
 
 Job `SLAI_260010268-sweep-extra` exited 0 at 17:24:58
