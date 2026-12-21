@@ -8,6 +8,23 @@
 > "33.8% faster" claim was measured on the grid ablation and is retracted as
 > an official-baseline claim until the Hammersley NPU runs are in.
 
+## 2026-12-20 — scale-up follow-up (phase C, 10 runs, 17:27–17:53)
+
+Job `8add7a6d-c208-493f-b99c-1911db1fe1ba`, source log
+`receipt-from-trainning-pool/scaleup2.txt`. 10 runs on 8 dies; all ok.
+
+- **n=16, 40 pts/lambda** (640^2 = 409,600 points), 3 seeds:
+  0.13878 / 0.13444 / 0.13939 -> **0.1375 +/- 0.0026**; identical to 20 pts/lambda
+  (0.1374 +/- 0.0036) -> more resolution does nothing at n=16.
+- **n=32, eps probes** at scale 160: eps=0.002 -> 0.2236, eps=0.001 -> 0.2452
+  (eps=0.005 was 0.2235 +/- 0.0095) -> smoothing is not the limit.
+- **3D n=4 recipe probes** (5,000 steps): scale 40 -> 0.2685, scale 80 ->
+  0.2874, eps=0.002 at scale 20 -> 0.2763 (baseline scale 20: 0.2966 +/- 0.0178)
+  -> all near 0.27, a floor at 5,000 steps.
+- **3D n=2**: baseline at 15,000 steps 0.7552 (degraded from 0.3144 at 5,000);
+  recipe at 15,000 steps **0.05093** (from 0.1557 at 5,000) -> 3D n=2 needs
+  more steps, and the recipe benefits from them.
+
 ## 2026-12-20 — scale-up batch (4 cards = 8 dies, 39 runs, 14:37–16:04)
 
 Job `6f262120-2a3a-48b6-a8d0-413c67bfb4a2` (host 10.1.30.14, devices 8–15),

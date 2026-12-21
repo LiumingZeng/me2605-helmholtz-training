@@ -61,6 +61,19 @@ When the log arrives: read the `=== SCALEUP SUMMARY ===` table at the end
 (and the `[ok]/[FAIL] name slot time` lines); if the job was cut, resubmit
 the same command (resume-safe).
 
+**DONE (2026-12-21): both scale-up batches finished.** `scaleup.txt` (39
+runs, 14:37–16:04, job `6f262120…`) and `scaleup2.txt` (10 runs, 17:27–17:53,
+job `8add7a6d…`), all ok on 8 dies. Headline results are in RESULTS.md
+(2026-12-20 entries) and in the new Section 11 "Scale-up: frequency, grid,
+dimension, and width" of the report (3 tables). Report is now 19 pages
+(limit 20), deliverable copied to
+`D:\ME2603FinalProject\ME2605_report_helmholtz.pdf`.
+Scale-up numbers: n=16 0.1374±0.0036 (scale 160), n=32 0.2235±0.0095 (160),
+n=64 0.408 (320); grid 40 pts/λ: n=4 0.0686±0.0013, n=8 0.0988±0.0010,
+n=16 0.1375±0.0026 (no gain), controls 1.000; 3D n=4 baseline 1.000, recipe
+0.2966±0.0178 (scale 20; probes s40 0.268, s80 0.287, eps 0.002 0.276);
+width 256/d4 and 512/d3 do not help; 3D n=2 recipe 15k steps 0.0509.
+
 ---
 
 ## 1. Project definition

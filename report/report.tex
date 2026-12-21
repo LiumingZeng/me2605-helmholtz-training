@@ -63,7 +63,11 @@ mode by $1/|\lambda-k_0^2|$ turns the residual loss into an approximation of
 the error, and with a first-layer scale of 20 and 20 points per wavelength it
 reaches $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$ over three
 seeds in 5000 steps (the baseline needs 30{,}000 steps for $0.169$ at $n=4$
-and never leaves $1.000$ at $n=8$).
+and never leaves $1.000$ at $n=8$). A scale-up on four NPU cards shows the
+recipe extends to $1{,}638{,}400$ collocation points ($0.137$, $0.224$ and
+$0.408$ at $n=16$, $32$ and $64$) and to 3D, where an $n=4$ baseline is again
+$1.000$ and the recipe reaches $0.297\pm0.018$; a 40 points/$\lambda$ grid
+improves $n=4$ only to $0.069$ and wider networks do not help.
 The \texttt{tanh} failure at $n=2$ is likewise dynamical rather than
 representational. Separately, at $n=2$ a peak learning rate of
 $5\times10^{-3}$ with cosine decay cuts the time to reach $10^{-2}$ from
@@ -146,6 +150,12 @@ to how far the error can be pushed instead.
   a first-layer scale and 20 points per wavelength it reaches
   $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$ over three seeds,
   against $1.000$ for the baseline at the same budget.
+\item A scale-up study on four Ascend cards (eight dies, 49 runs): the recipe
+  extends to $n=16,32,64$ at up to $1{,}638{,}400$ collocation points
+  ($0.137$, $0.224$, $0.408$) and to 3D Helmholtz (an $n=4$ baseline is again
+  $1.000$; the recipe reaches $0.297\pm0.018$), while a 40 points/$\lambda$
+  grid improves $n=4$ only to $0.0686$ and wider networks do not help; the
+  first-layer scale must track $5n$.
 \item A negative result for Gauss--Newton natural-gradient steps: they
   polish a working solution ($1.78\times10^{-3}\to8.7\times10^{-4}$ at
   $n=2$) but cannot create one, and on a sub-sampled residual they produce
@@ -1075,6 +1085,130 @@ interfaces, the global sine-basis inverse amplifies those components, and the
 optimiser is dominated by them. The preconditioner is valid only for error
 that lies in the part of the sine basis the grid resolves.
 
+\section{Scale-up: frequency, grid, dimension, and width}
+\label{sec:scaleup}
+
+The experiments above use a single $[2,150,150,150,1]$ network on $[0,1]^2$
+with at most $102{,}400$ collocation points ($n=32$, 10 points per
+wavelength). To test whether the plateau and the recipe survive at a larger
+scale, we ran a second campaign on four Ascend 910 cards (eight dies): 49
+runs on the same recipe (first-layer scale, Dirichlet preconditioner with
+$\epsilon=0.005$, grid sampling, 5{,}000 Adam steps unless stated). A worker
+pool assigned one die to each run; the first batch of 39 runs took
+87 minutes.
+
+\paragraph{Frequency.}
+Table~\ref{tab:scale_freq} runs the recipe at $n=16$, $32$ and $64$ with 20
+points per wavelength. Two observations follow. First, the first-layer scale
+must track $n$: the same $5n$ rule as at $n=4,8$ (80 at $n=16$, 160 at
+$n=32$, 320 at $n=64$), and one step below it the run is pinned at $1.000$.
+Second, with the right scale the recipe keeps working up to $1{,}638{,}400$
+collocation points, and the error grows smoothly with frequency: $0.080$ at
+$n=4$, $0.102$ at $n=8$, $0.137$ at $n=16$, $0.224$ at $n=32$ and $0.408$ at
+$n=64$.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+$n$ & grid & points & first-layer scale & final rel.\ $L^2$ \\
+\midrule
+16 & $320^2$ & 102{,}400 & 40 & $1.000$ \\
+16 & & & 80 & $0.150$ \\
+16 & & & 160 & $\mathbf{0.137\pm0.004}$ \\
+\midrule
+32 & $640^2$ & 409{,}600 & 80 & $1.000$ \\
+32 & & & 160 & $\mathbf{0.224\pm0.010}$ \\
+32 & & & 320 & $0.230$ \\
+\midrule
+64 & $1280^2$ & 1{,}638{,}400 & 320 & $0.408$ \\
+\bottomrule
+\end{tabular}
+\caption{Scale-up in frequency: recipe at 20 points per wavelength,
+5{,}000 steps. Bold rows are three seeds (mean$\pm$std); the others are one
+seed.}
+\label{tab:scale_freq}
+\end{table}
+
+\paragraph{Grid.}
+Table~\ref{tab:scale_grid} refines the collocation grid at fixed $n$. The
+error improves by 14\% at $n=4$ (from $0.0798$ to $0.0686$) and saturates by
+40 points per wavelength ($0.0693$ at 80); at $n=8$ the gain is 3\%, and at
+$n=16$ (409{,}600 points, 40 points per wavelength) it is zero
+($0.1375\pm0.0026$ against $0.1374\pm0.0036$). A grid control without the
+first-layer scale and without the preconditioner stays at $1.000$ at $n=4$
+and $n=8$ with 40 points per wavelength. At $n=32$ a smaller smoothing
+($\epsilon=0.002$: $0.224$; $\epsilon=0.001$: $0.245$) does not improve on
+$\epsilon=0.005$ ($0.224$). The remaining error is therefore not a
+resolution or smoothing artefact.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+$n$ & 20 pts/$\lambda$ & 40 pts/$\lambda$ & 80 pts/$\lambda$ & grid control \\
+\midrule
+4 & $0.0798\pm0.0059$ & $\mathbf{0.0686\pm0.0013}$ & $0.0693\pm0.0021$ & $1.000$ \\
+8 & $0.1018\pm0.0018$ & $0.0988\pm0.0010$ & $0.0984\pm0.0009$ & $1.000$ \\
+16 & $0.1374\pm0.0036$ & $0.1375\pm0.0026$ & -- & -- \\
+\bottomrule
+\end{tabular}
+\caption{Scale-up in grid resolution (recipe, $\epsilon=0.005$; mean$\pm$std
+of three seeds). Control: 40 points/$\lambda$ grid without the first-layer
+scale and without the preconditioner (one seed).}
+\label{tab:scale_grid}
+\end{table}
+
+\paragraph{Dimension.}
+We extended the solver to the cube $[0,1]^3$ with
+$u^\star=\sin(k_0x)\sin(k_0y)\sin(k_0z)$,
+$f=2k_0^2\sin(k_0x)\sin(k_0y)\sin(k_0z)$, hard boundary factor
+$x(1-x)y(1-y)z(1-z)$ and the 3D sine-basis preconditioner
+$\mu_{klm}=\lambda_k+\lambda_l+\lambda_m-k_0^2$ (\texttt{train3d.py}).
+Table~\ref{tab:scale_3d} shows the same phenomenon: the $n=4$ baseline at 10
+points per wavelength is exactly $1.000$, and the recipe at 20 points per
+wavelength ($80^3=512{,}000$ points) reaches $0.297\pm0.018$ over three
+seeds. Scale probes (40: $0.268$; 80: $0.287$) and $\epsilon=0.002$ ($0.276$)
+stay near $0.27$, so this is a floor at 5{,}000 steps. 3D is also harder in
+absolute terms: the $n=2$ baseline reaches only $0.314$ at 5{,}000 steps, the
+recipe reaches $0.156$ and, with 15{,}000 steps, $0.051$, while the baseline
+at 15{,}000 steps degrades to $0.755$.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llcc}
+\toprule
+setting & grid & steps & final rel.\ $L^2$ \\
+\midrule
+$n=2$ baseline, 10 pts/$\lambda$ & $20^3=8{,}000$ & 5{,}000 & $0.314$ \\
+$n=2$ recipe, 20 pts/$\lambda$, scale 10 & $40^3=64{,}000$ & 5{,}000 & $0.156$ \\
+$n=2$ recipe, same & & 15{,}000 & $\mathbf{0.051}$ \\
+\midrule
+$n=4$ baseline, 10 pts/$\lambda$ & $40^3=64{,}000$ & 5{,}000 & $1.000$ \\
+$n=4$ recipe, 20 pts/$\lambda$, scale 20 & $80^3=512{,}000$ & 5{,}000 & $0.297\pm0.018$ \\
+$n=4$ recipe, scale 40 & & 5{,}000 & $0.268$ \\
+$n=4$ recipe, scale 80 & & 5{,}000 & $0.287$ \\
+$n=4$ recipe, $\epsilon=0.002$ & & 5{,}000 & $0.276$ \\
+\bottomrule
+\end{tabular}
+\caption{3D Helmholtz on $[0,1]^3$: baseline and recipe, 5{,}000 steps
+unless stated. The $n=4$ recipe row is three seeds (mean$\pm$std); every
+other row is one seed.}
+\label{tab:scale_3d}
+\end{table}
+
+\paragraph{Width.}
+Wider and deeper networks do not help. With the recipe at 20 points per
+wavelength, width 256 with depth 4 gives $0.104\pm0.024$ at $n=4$ and
+$0.141\pm0.026$ at $n=8$ (three seeds each), and width 512 with depth 3
+gives $0.078$ and $0.151$ (one seed each), against $0.0798\pm0.0059$ and
+$0.1018\pm0.0018$ for width 150. Capacity is therefore not the bottleneck at
+this budget, consistent with the earlier width tests
+(Section~\ref{sec:interventions}).
+
 \section{Discussion}
 
 \paragraph{Two failure modes, one symptom.} Every failure analysed here ends
@@ -1140,6 +1274,12 @@ like a success on a training-loss plot.
 \item The preconditioner requires a structured grid, so it cannot be combined
   with the Hammersley sampling used for the baseline, and it does not combine
   with the windowed model (Section~\ref{sec:precond}).
+\item The scale-up reaches $0.297\pm0.018$ at $n=4$ in 3D and $0.408$ at
+  $n=64$ (2D, $1{,}638{,}400$ points) within 5{,}000 steps: the recipe still
+  works there, but the error grows with frequency and dimension, and we did
+  not tune the learning rate or the step count at those sizes. Several
+  scale-up rows are one seed ($n=64$, 3D $n=2$, the scale and smoothing
+  probes); the headline rows are three seeds.
 \end{itemize}
 
 \section{Conclusion}
@@ -1166,13 +1306,22 @@ not survive measurement: a static tangent-space reachability measure does not
 separate the two frequencies at initialisation, and the same measure rules out
 a representational account of the \texttt{tanh} failure. Inside the regime where training succeeds, a
 simple learning-rate recipe delivers a 30\% reduction in time-to-target.
+A scale-up on four NPU cards confirms the picture at a larger scale: the
+recipe extends to $1.6\times10^6$ collocation points ($0.137$, $0.224$ and
+$0.408$ at $n=16$, $32$, $64$) and to 3D Helmholtz, where the $n=4$ baseline
+is again $1.000$ and the same recipe reaches $0.297$, while a 40
+points/$\lambda$ grid only improves $n=4$ to $0.0686$ and wider networks do
+not help.
 \appendix
 \section{Reproduction}
 
 All experiments are scripted and resume-safe. The linearised diagnostic is
 \texttt{ngd\_finetune.py -{}-diagnose}; the frequency map and the A-type
 comparison are \texttt{run\_all.sh}; the final gap-filling batch is
-\texttt{run\_final.sh}. Every run writes \texttt{metrics.json},
+\texttt{run\_final.sh}; the scale-up campaign is \texttt{run\_scaleup.sh} and
+\texttt{run\_scaleup2.sh} (orchestrator \texttt{scaleup.py}; the 3D solver is
+\texttt{train3d.py}, checked by \texttt{verify3d.py}). Every run writes
+\texttt{metrics.json},
 \texttt{history.csv} and, where applicable, \texttt{diagnosis.json} to
 \texttt{runs/<name>/}.
 
