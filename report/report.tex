@@ -321,7 +321,8 @@ over the same 5000 steps.
 
 \subsection{Results}
 
-Table~\ref{tab:recipe} reports three seeds per configuration.
+Table~\ref{tab:recipe} reports three seeds per configuration, and
+Figure~\ref{fig:recipe} shows the error against wall-clock time.
 
 \begin{table}[h]
 \centering
@@ -403,7 +404,8 @@ mean$(f^2)=k_0^4/4$ for all 5000 steps.}
 \label{fig:freq}
 \end{figure}
 
-A relative error of exactly $1.000$ is the error of the zero function. At $n=16$ the training loss equals
+Table~\ref{tab:freq} and Figure~\ref{fig:freq} summarise the frequency map. A relative error of
+exactly $1.000$ is the error of the zero function. At $n=16$ the training loss equals
 $2.491\times10^{7}$ at every evaluation, and
 $\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$ for the source at that frequency,
 so the output is zero to machine precision for all 5000 steps.
@@ -576,15 +578,15 @@ five learning rates $\{10^{-4},3\times10^{-4},10^{-3},3\times10^{-3},5\times10^{
 crossed with four widths $\{50,100,150,200\}$, two seeds each, at $n=2$ and
 $n=4$. This is 80 runs, executed two at a time on the two dies of one card.
 All runs use the faithful configuration and a constant learning rate, so the
-grid isolates the effect of the two hyper-parameters.
+grid isolates the effect of the two hyper-parameters. Figure~\ref{fig:grid}
+shows the $n=2$ grid.
 
 \begin{figure}[h]
 \centering
 \figorbox{figs/fig_grid.pdf}{0.98\linewidth}
-\caption{Final relative $L^2$ over the learning-rate and width grid, seed
-means of two runs. (a) At $n=2$ the good region is narrow and centred on the
-baseline's own setting, $\mathrm{lr}=10^{-3}$ and width 150. (b) At $n=4$
-every one of the 40 configurations returns exactly $1.000$.}
+\caption{Final relative $L^2$ over the learning-rate and width grid at
+$n=2$, seed means of two runs. The good region is narrow and centred on the
+baseline's own setting, $\mathrm{lr}=10^{-3}$ and width 150.}
 \label{fig:grid}
 \end{figure}
 
@@ -628,7 +630,8 @@ with \texttt{autograd.grad}, which is slow but works on the NPU.
 \subsection{Results}
 
 At $n=2$ the method works as a polish: starting from
-$1.78\times10^{-3}$, 100 steps reach $8.66\times10^{-4}$, monotonically.
+$1.78\times10^{-3}$, 100 steps reach $8.66\times10^{-4}$, monotonically
+(Figure~\ref{fig:ngd}(a)).
 Each step costs about $1.9$\,s against $5.6$\,ms for an Adam step, so it
 serves as a final-polish tool.
 
@@ -699,6 +702,8 @@ suppresses.
 A Gauss--Newton step removes only the part of $r$ in $\mathrm{range}(J)$.
 Projecting the source onto the eigenvectors of $JJ^{\top}$ measures how much
 of it the linearised model can reach (Table~\ref{tab:reach}).
+Figure~\ref{fig:spectrum} plots the largest eigenvalue against $k_0$ and
+Figure~\ref{fig:reach} the reachable fraction against the threshold.
 
 \begin{table}[h]
 \centering
@@ -888,7 +893,7 @@ consistent with the near-null-mode blindness of Section~\ref{sec:precond}.
 \section{A preconditioned residual}
 \label{sec:precond}
 
-\subsection{The residual is blind to modes near $|k|=k_0$}
+\subsection{Why the plain residual is blind to near-null modes}
 
 Expand a function in the sine basis $\sin(\pi k x)\sin(\pi l y)$ of the
 Dirichlet problem. The Helmholtz operator multiplies each mode by
@@ -934,14 +939,12 @@ $0.6$--$0.9$. It also explains why adding collocation points does not help:
 40 points per wavelength gives $0.619$ against $0.620$ at 20 (seed 0; the
 three-seed mean at 20 is $0.607\pm0.017$).
 
-\subsection{The discrete grid has its own near-null space}
-
 The continuous operator is singular only on the circle $|k|=k_0$. A grid of
 $N\times N$ points has finitely many eigenvalues, and some pairs
 $\lambda_k+\lambda_l$ land very close to $k_0^2$ (4.2 in
 Table~\ref{tab:mu}). The sampled residual is therefore blind to error that
 lives in those directions, even with a perfect preconditioner. Evaluating
-the same trained model on three grids:
+the same trained model on three grids (Table~\ref{tab:gridprec}):
 
 \begin{table}[h]
 \centering
@@ -964,7 +967,7 @@ points per wavelength it tracks it.}
 The practical consequence is that the preconditioner requires a grid that
 resolves the modes it penalises.
 
-\subsection{Method}
+\subsection{The Dirichlet preconditioner}
 
 The preconditioner weights each sine mode by
 $1/\sqrt{\mu_{kl}^2+(\epsilon k_0^2)^2}$ and transforms back. The sine
@@ -974,8 +977,6 @@ $e=\sin(a\pi x)\sin(b\pi y)$ the recovered norm satisfies
 $\|r_p\|/\|e\|=1.02$--$1.05$. A first attempt with a periodic FFT failed,
 because it ignores the Dirichlet boundary and the recovered residual was not
 proportional to the error.
-
-\subsection{Results}
 
 \begin{table}[h]
 \centering
@@ -1007,6 +1008,7 @@ error that the baseline needs 30{,}000 steps to approach at $n=4$.}
 \label{tab:precond}
 \end{table}
 
+Table~\ref{tab:precond} reports the results for the preconditioned recipe.
 Among the interventions tested, the single-network recipe gives the lowest
 errors. At $n=4$ with the default smoothing it reaches $0.0888$ in 5000
 steps and 81\,s, against $0.169$ after 30{,}000 steps for the baseline; with
@@ -1032,8 +1034,8 @@ residual has ratio $2.26$ to the error at $N=160$ and $2.28$ at $N=320$.
 
 \subsection{Ablation}
 
-The two ingredients were tested separately (Table~\ref{tab:ablation}).
-Neither works alone.
+The two ingredients were tested separately (Table~\ref{tab:ablation} and
+Figure~\ref{fig:ablation}). Neither works alone.
 
 \begin{table}[h]
 \centering
@@ -1335,6 +1337,9 @@ comparison are \texttt{run\_all.sh}; the final gap-filling batch is
 \clearpage
 \section{Full run inventory}
 \label{app:runs}
+
+Table~\ref{tab:runs} lists representative runs with their final test error,
+time to the $10^{-2}$ threshold and wall-clock time.
 
 \begin{table}[h!]
 \centering
