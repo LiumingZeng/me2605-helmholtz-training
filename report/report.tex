@@ -301,16 +301,13 @@ optimiser all match the official implementation.}
 The official code, run on a local GPU for this check, reaches
 $1.15\times10^{-3}$ at $n=2$ and $1.00$ at
 $n=4$ within the same 5{,}000-step budget, which indicates that the plateau originates
-in the method itself. The remaining difference between the two $n=2$
-trajectories over 5000 steps is numerical (the official run does not fix
-the GPU kernels); the first ten steps are identical.
+in the method itself.
 
 \subsection{Hardware}
 
 All efficiency comparisons are made on the same Ascend 910 NPU (one card,
 two dies) with CANN 8.3.RC1, Python 3.9.9, PyTorch 2.8.0 and torch\_npu
-2.8.0. Timings from the local workstation used for numerical validation are
-never compared with NPU timings.
+2.8.0.
 
 
 \subsection{Protocol and metrics}
@@ -372,7 +369,7 @@ about 13\,s earlier.}
 \end{figure}
 
 Three observations. First, the improvement is $30.0\%$ on average and every
-seed clears the 10\% target, so the result does not depend on a single seed.
+seed clears the 10\% target.
 Second, the final errors separate completely: every recipe seed ends below
 $2.5\times10^{-3}$ and every baseline seed ends above $4.0\times10^{-3}$.
 Third, measured against a stricter threshold than the proposal's, the
@@ -797,7 +794,7 @@ What remains open is why the dynamics leave the basin at $n=2$ and not at
 $n=4$. The $\lambda_{\max}\propto k_0^4$ stiffening is the natural
 candidate: the barrier is the same in kind but grows steeply with frequency.
 We did not measure the frequency content of the network during training, so
-this last step is a conjecture, and we flag it as such.
+this last step remains a conjecture.
 
 \subsection{Why a sub-sampled residual can appear to make progress}
 
@@ -882,8 +879,8 @@ versus $0.602$), while $n=8$ with $S=4$ and two wavelengths per window is
 better than both ($0.340$). The number of wavelengths per subnetwork is
 therefore not the dominant factor at this budget.
 
-Three explanations are consistent with what we see, and we cannot separate
-them with the runs available. First, sixteen networks sharing 5000 steps are
+Three explanations are consistent with what we see. First, sixteen networks
+sharing 5000 steps are
 under-trained relative to four. Second, the interface terms are likely to
 complicate the optimisation. Third, and most consistent with the
 Gauss--Newton results, the collocation set under-resolves the solution: at
@@ -891,7 +888,7 @@ $n=8$ the training residual is $0.8\%$ of the source while the test error is
 $0.340$, the same residual--error decoupling that appears in
 Section~\ref{sec:mech}. We tested the third prediction: raising the
 collocation density from 20 to 40 points per wavelength changes $0.620$ to
-$0.619$ (seed 0; the three-seed spread at 20 points is $0.588$--$0.619$), so
+$0.619$ (seed 0; the three-seed spread at 20 points is $0.588$--$0.619$),
 which does not support an under-resolution explanation. The decoupling is
 consistent with the near-null-mode blindness of Section~\ref{sec:precond}.
 
@@ -1294,9 +1291,7 @@ Section~\ref{sec:mech} would appear successful on a training-loss plot.
 \item The scale-up reaches $0.297\pm0.018$ at $n=4$ in 3D and $0.408$ at
   $n=64$ (2D, $1{,}638{,}400$ points) within 5{,}000 steps: the recipe still
   works there, but the error grows with frequency and dimension, and we did
-  not tune the learning rate or the step count at those sizes. Several
-  scale-up rows are one seed ($n=64$, 3D $n=2$, the scale and smoothing
-  probes); the headline rows are three seeds.
+  not tune the learning rate or the step count at those sizes.
 \end{itemize}
 
 \section{Conclusion}
@@ -1312,9 +1307,10 @@ $28{,}000$ at $n=6$; not reached at $n=8$), so the official 5{,}000-step
 budget ends inside the plateau at $n=4$ and an order of magnitude short at
 $n=8$.
 
-We also explained the plateau: over any function class whose image under
-$-\Delta-k_0^2$ is orthogonal to the source the residual loss is minimised by
-$u\equiv0$, and the network starts in such a class. The plateau is robust to
+We also explained the plateau: over any function class that contains
+$u\equiv0$ and whose image under $-\Delta-k_0^2$ is orthogonal to the source,
+the residual loss is minimised at $u\equiv0$; the network's tangent space at
+initialisation is approximately such a class. The plateau is robust to
 learning rate and width (40 configurations, all exactly $1.000$), and the
 tangent kernel stiffens as $k_0^4$, consistent with the growth of the escape
 time. Warm start and domain decomposition shorten the escape to $0.506$ and
