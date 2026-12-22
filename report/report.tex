@@ -63,7 +63,8 @@ to $30.8$\,s (30.0\%, every seed at least 10\%).
 
 Physics-informed neural networks (PINNs)~\cite{raissi2019} solve a PDE by
 minimising its residual at a set of collocation points, with the boundary
-conditions imposed either as penalties or through a hard ansatz. They are
+conditions imposed either as penalties or through a hard ansatz
+\cite{lagaris1998}. They are
 attractive precisely where meshing is awkward, and the Helmholtz equation
 is a standard test case because it is genuinely difficult: the operator
 $-\Delta-k_0^2$ is indefinite, the solution oscillates $n$ times across the
@@ -190,8 +191,8 @@ limitations and conclude.
 been packaged with reference implementations and benchmarks in
 DeepXDE~\cite{deepxde}, whose Helmholtz example is the baseline here.
 Failure modes are well documented: Krishnapriyan et al.~\cite{krishnapriyan}
-show that the residual loss can be ill-conditioned and that curricula and
-domain decomposition help; Wang et al.~\cite{wang2021} trace gradient
+show that the residual loss can be ill-conditioned and that curriculum
+strategies help; Wang et al.~\cite{wang2021} trace gradient
 pathologies to unbalanced loss terms and propose adaptive weighting. Our
 setting differs in one respect: the loss is \emph{stationary} at the trivial
 solution, and we give an exact argument for why (Section~\ref{sec:mech}).
@@ -236,7 +237,7 @@ We solve
 with $k_0=2\pi n$, exact solution $u^\star=\sin(k_0x)\sin(k_0y)$ and source
 $f=k_0^2\sin(k_0x)\sin(k_0y)$. The network is
 $[2,150,150,150,1]$ with $\sin$ activation and Glorot-uniform
-initialisation, and the boundary condition is imposed exactly through
+initialisation~\cite{glorot}, and the boundary condition is imposed exactly through
 $u=x(1-x)y(1-y)\,\mathrm{NN}(x,y)$. Training uses Adam~\cite{kingma2015} at
 $\mathrm{lr}=10^{-3}$ for 5000 steps. Collocation is ten points per
 wavelength, which gives $(10n)^2$ domain points, $4\cdot10n$ boundary
@@ -244,8 +245,9 @@ points, and a test set of $(30n)^2$ points.
 
 \subsection{Sampling}
 
-DeepXDE's default sampler is Hammersley, a low-discrepancy sequence that
-differs from both a regular grid and pseudo-random points. This matters: the
+DeepXDE's default sampler is the Hammersley sequence~\cite{deepxde,hammersley1960}, a
+low-discrepancy construction that differs from both a regular grid and
+pseudo-random points. This matters: the
 first version of our baseline used a grid, and the resulting speed-up claims
 did not survive the switch. We
 therefore reimplemented the sampler to match DeepXDE exactly,
@@ -258,8 +260,8 @@ boundary points follow \texttt{Rectangle.random\_boundary\_points} with
 
 \subsection{Audit against the official implementation}
 
-Table~\ref{tab:audit} compares our PyTorch port with the official DeepXDE
-code run on the same problem. Every quantity that should be deterministic
+Table~\ref{tab:audit} compares our PyTorch port~\cite{paszke2019} with the
+official DeepXDE code run on the same problem. Every quantity that should be deterministic
 is identical to the last bit; the ten-step check means that ten consecutive
 Adam updates produce the same parameters in both implementations.
 
@@ -314,8 +316,8 @@ frequency map.
 
 The baseline uses a constant learning rate of $10^{-3}$. The recipe keeps
 everything else fixed and changes only the schedule: a peak learning rate
-of $5\times10^{-3}$ with cosine decay to $5\times10^{-4}$ over the same
-5000 steps.
+of $5\times10^{-3}$ with cosine decay~\cite{loshchilov2017} to $5\times10^{-4}$
+over the same 5000 steps.
 
 \subsection{Results}
 
@@ -1402,6 +1404,11 @@ summarised in Sections~\ref{sec:grid}, \ref{sec:precond} and their tables.}
 \bibitem{martens2020} J. Martens, New insights and perspectives on the natural gradient method, \emph{J. Mach. Learn. Res.} 21 (2020) 1--76.
 \bibitem{kunstner2019} F. Kunstner, L. Balles, P. Hennig, Limitations of the empirical Fisher approximation for natural gradient descent, \emph{NeurIPS} 2019.
 \bibitem{kingma2015} D. P. Kingma, J. Ba, Adam: a method for stochastic optimization, \emph{ICLR} 2015.
+\bibitem{glorot} X. Glorot, Y. Bengio, Understanding the difficulty of training deep feedforward neural networks, \emph{AISTATS} 2010, PMLR 9, 249--256.
+\bibitem{loshchilov2017} I. Loshchilov, F. Hutter, SGDR: stochastic gradient descent with warm restarts, \emph{ICLR} 2017.
+\bibitem{hammersley1960} J. M. Hammersley, Monte Carlo methods for solving multivariable problems, \emph{Ann. New York Acad. Sci.} 86 (1960) 844--874.
+\bibitem{lagaris1998} I. E. Lagaris, A. Likas, D. I. Fotiadis, Artificial neural networks for solving ordinary and partial differential equations, \emph{IEEE Trans. Neural Netw.} 9 (1998) 987--1000.
+\bibitem{paszke2019} A. Paszke et al., PyTorch: an imperative style, high-performance deep learning library, \emph{NeurIPS} 2019.
 \end{thebibliography}
 
 \end{document}
