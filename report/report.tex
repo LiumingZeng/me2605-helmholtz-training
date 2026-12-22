@@ -40,8 +40,8 @@
 Physics-informed neural networks solve the official DeepXDE Helmholtz
 benchmark at two wavelengths per dimension and appear to collapse at four or
 more. We reproduce the benchmark exactly, down to bitwise agreement on ten
-consecutive Adam steps, and show that the collapse is a plateau rather than a
-wall: at $n=4$ the training loss holds its $u\equiv0$ value for the first
+consecutive Adam steps, and show that the collapse is a plateau with a finite
+escape time: at $n=4$ the training loss holds its $u\equiv0$ value for the first
 11{,}000 steps, escapes at step 12{,}000, and reaches a relative error of
 $0.169$ by step 30{,}000 ($0.040$ by 50{,}000); at $n=8$ it is still flat
 after 50{,}000 steps. The escape time grows about twelvefold per frequency
@@ -60,16 +60,15 @@ decomposition shorten the escape ($0.506$ and $0.340$ within the
 shown \emph{not} to separate the two frequencies at initialisation. The
 strongest result is a preconditioned residual: weighting each Dirichlet sine
 mode by $1/|\lambda-k_0^2|$ turns the residual loss into an approximation of
-the error, and with a first-layer scale of 20 and 20 points per wavelength it
-reaches $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$ over three
-seeds in 5000 steps (the baseline needs 30{,}000 steps for $0.169$ at $n=4$
+the error; with first-layer scales of 20 ($n=4$) and 40 ($n=8$) and 20 points
+per wavelength it reaches $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at
+$n=8$ over three seeds in 5000 steps (the baseline needs 30{,}000 steps for $0.169$ at $n=4$
 and never leaves $1.000$ at $n=8$). A scale-up on four NPU cards shows the
 recipe extends to $1{,}638{,}400$ collocation points ($0.137$, $0.224$ and
 $0.408$ at $n=16$, $32$ and $64$) and to 3D, where an $n=4$ baseline is again
 $1.000$ and the recipe reaches $0.297\pm0.018$; a 40 points/$\lambda$ grid
-improves $n=4$ only to $0.069$ and wider networks do not help.
-The \texttt{tanh} failure at $n=2$ is likewise dynamical rather than
-representational. Separately, at $n=2$ a peak learning rate of
+improves $n=4$ to $0.069$, and wider networks do not improve the error.
+The \texttt{tanh} failure at $n=2$ is likewise dynamical in origin. Separately, at $n=2$ a peak learning rate of
 $5\times10^{-3}$ with cosine decay cuts the time to reach $10^{-2}$ from
 $44.0$\,s to $30.8$\,s (30.0\%, every seed at least 10\%), and reaches the
 baseline's final error in $39.3$\,s.
@@ -107,14 +106,15 @@ Our answers, in short. The apparent $n\ge4$ collapse is a plateau. The loss
 holds exactly its $u\equiv0$ value for a number of steps that grows about
 twelvefold per frequency doubling, so the official 5{,}000-step budget ends
 inside the plateau at $n=4$ and an order of magnitude short at $n=8$. The
-plateau is exact, not slow descent: over the network's low-frequency function
+plateau has an exact explanation: over the network's low-frequency function
 class the loss is minimised at $u\equiv0$. The $n=2$ gap between activations
 is a different phenomenon: \texttt{tanh} and $\sin$ have the same
-tangent-space reachability at initialisation, so the \texttt{tanh} failure is
-dynamical rather than representational. Interventions that shorten the
-plateau are a warm start from the $n=2$ solution and domain decomposition;
-the recipe that solves the problem combines a scaled initialisation with a
-Dirichlet-preconditioned residual and reaches $0.080\pm0.006$ at $n=4$.
+tangent-space reachability at initialisation, and we attribute the
+\texttt{tanh} failure to the optimisation dynamics. Interventions that
+shorten the plateau are a warm start from the $n=2$ solution and domain
+decomposition; the most effective recipe combines a scaled initialisation
+with a Dirichlet-preconditioned residual and reaches $0.080\pm0.006$ at
+$n=4$.
 
 Table~\ref{tab:targets} maps the proposal's quantitative targets to the
 outcomes. Three of the four are met; the fourth, reaching $10^{-2}$ at $n=4$,
@@ -145,8 +145,9 @@ to how far the error can be pushed instead.
   baseline exactly, and which cuts the $n=4$ and $n=8$ errors from $1.000$ to
   $0.602$ and $0.340$ without solving either.
 \item A diagnosis of the residual loss in terms of the Helmholtz symbol: modes
-  near $|k|=k_0$ are almost free, which explains every residual--error
-  decoupling in the paper, and a Dirichlet preconditioner that fixes it. With
+  near $|k|=k_0$ are almost free, which accounts for the residual--error
+  decoupling observed throughout the paper, and a Dirichlet preconditioner
+  that corrects this weighting. With
   a first-layer scale and 20 points per wavelength it reaches
   $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$ over three seeds,
   against $1.000$ for the baseline at the same budget.
@@ -154,12 +155,12 @@ to how far the error can be pushed instead.
   extends to $n=16,32,64$ at up to $1{,}638{,}400$ collocation points
   ($0.137$, $0.224$, $0.408$) and to 3D Helmholtz (an $n=4$ baseline is again
   $1.000$; the recipe reaches $0.297\pm0.018$), while a 40 points/$\lambda$
-  grid improves $n=4$ only to $0.0686$ and wider networks do not help; the
-  first-layer scale must track $5n$.
+  grid improves $n=4$ to $0.0686$, and wider networks do not improve the
+  error; the first-layer scale scales with $n$.
 \item A negative result for Gauss--Newton natural-gradient steps: they
   polish a working solution ($1.78\times10^{-3}\to8.7\times10^{-4}$ at
   $n=2$) but cannot create one, and on a sub-sampled residual they produce
-  overfitting that looks like progress.
+  overfitting that appears to be progress.
 \end{itemize}
 
 
@@ -184,7 +185,20 @@ closest.}
 \label{tab:targets}
 \end{table}
 
+\paragraph{Roadmap.}
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:baseline}
+fixes the baseline and its fidelity, Section~\ref{sec:a-type} reports the
+A-type result, Section~\ref{sec:freq} maps the frequency range and the
+plateau, Section~\ref{sec:interventions} collects the interventions,
+Section~\ref{sec:ngd} reports the natural-gradient experiments,
+Section~\ref{sec:mech} develops the mechanism, Section~\ref{sec:fbpinn}
+covers domain decomposition, Section~\ref{sec:precond} presents the
+preconditioned residual, Section~\ref{sec:scaleup} reports the scale-up, and
+Sections~\ref{sec:discussion}--\ref{sec:conclusion} discuss, list
+limitations and conclude.
+
 \section{Related work}
+\label{sec:related}
 
 \paragraph{PINNs and their failure modes.} Physics-informed neural networks
 \cite{raissi2019} minimise a PDE residual over collocation points and have
@@ -194,9 +208,8 @@ Failure modes are well documented: Krishnapriyan et al.~\cite{krishnapriyan}
 show that the residual loss can be ill-conditioned and that curricula and
 domain decomposition help; Wang et al.~\cite{wang2021} trace gradient
 pathologies to unbalanced loss terms and propose adaptive weighting. Our
-setting is different in one respect that matters: the loss is not merely
-hard to decrease, it is \emph{stationary} at the trivial solution, and we
-give an exact argument for why (Section~\ref{sec:mech}).
+setting differs in one respect: the loss is \emph{stationary} at the trivial
+solution, and we give an exact argument for why (Section~\ref{sec:mech}).
 
 \paragraph{Spectral bias.} The tendency of networks to learn low frequencies
 first is well established empirically~\cite{rahaman} and has a
@@ -208,7 +221,7 @@ mappings~\cite{fourier} to periodic activations~\cite{siren}, are the
 standard remedies. Our experiments put a boundary on when these arguments
 apply: at $n=4$ the residual loss is nearly blind to modes near $|k|=k_0$,
 where the Helmholtz symbol is small, and adding the frequency to the input
-(Fourier features) is not enough.
+(Fourier features) does not suffice.
 
 \paragraph{Helmholtz-specific methods.} Domain decomposition is the most
 direct attack on the frequency problem: FBPINNs~\cite{fbpin} train one small
@@ -226,6 +239,7 @@ is invariant to the overall scale of $J$, which is exactly the quantity that
 grows as $k_0^4$.
 
 \section{Baseline and implementation fidelity}
+\label{sec:baseline}
 
 \subsection{Problem and baseline}
 
@@ -245,9 +259,10 @@ points, and a test set of $(30n)^2$ points.
 
 \subsection{Sampling}
 
-DeepXDE's default sampler is Hammersley, not a regular grid and not
-pseudo-random points. This matters: the first version of our baseline used
-a grid, and the resulting speed-up claims did not survive the switch. We
+DeepXDE's default sampler is Hammersley, a low-discrepancy sequence that
+differs from both a regular grid and pseudo-random points. This matters: the
+first version of our baseline used a grid, and the resulting speed-up claims
+did not survive the switch. We
 therefore reimplemented the sampler to match DeepXDE exactly,
 \begin{equation}
 x_i=\mathrm{vd}_2(i),\qquad y_i=\frac{i}{m+2},\qquad i=1,\dots,m,
@@ -284,8 +299,8 @@ optimiser all match the official implementation.}
 
 The official code, run on a local GPU for this check, reaches
 $1.15\times10^{-3}$ at $n=2$ and $1.00$ at
-$n=4$ within the same 5{,}000-step budget, which confirms that the plateau is
-a property of the method and not of our port. The remaining difference between the two $n=2$
+$n=4$ within the same 5{,}000-step budget, which indicates that the plateau originates
+in the method itself. The remaining difference between the two $n=2$
 trajectories over 5000 steps is numerical (the official run does not fix
 the GPU kernels); the first ten steps are identical.
 
@@ -356,7 +371,7 @@ about 13\,s earlier.}
 \end{figure}
 
 Three observations. First, the improvement is $30.0\%$ on average and every
-seed clears the 10\% target, so the result is not carried by one seed.
+seed clears the 10\% target, so the result does not depend on a single seed.
 Second, the final errors separate completely: every recipe seed ends below
 $2.5\times10^{-3}$ and every baseline seed ends above $4.0\times10^{-3}$.
 Third, measured against a stricter threshold than the proposal's, the
@@ -368,8 +383,8 @@ two seeds and never reaches it on the third.
 
 The same schedule applied at $n=4$ leaves the error at $1.000$ (Section
 \ref{sec:freq}). This is the boundary of the A-type claim: the recipe
-improves the optimisation of a problem that is already learnable, and does
-nothing when the run ends inside the plateau.
+improves the optimisation of a problem that is already learnable, and gives
+no improvement when the run ends inside the plateau.
 
 \section{The frequency map}
 \label{sec:freq}
@@ -404,17 +419,15 @@ mean$(f^2)=k_0^4/4$ for all 5000 steps.}
 \label{fig:freq}
 \end{figure}
 
-A relative error of exactly $1.000$ is not a small error; it is the error
-of the zero function. At $n=16$ the training loss equals
+A relative error of exactly $1.000$ is the error of the zero function. At $n=16$ the training loss equals
 $2.491\times10^{7}$ at every evaluation, and
 $\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$ for the source at that frequency,
 so the output is zero to machine precision for all 5000 steps.
 
-\subsection{Beyond the official budget: a plateau, not a wall}
+\subsection{Beyond the official budget: the plateau and its escape}
 
-Five thousand steps is a budget, not a property of the problem. Running the
-same configuration far past it reveals a plateau followed by a sudden
-escape (Table~\ref{tab:long} and Figure~\ref{fig:escape}).
+Five thousand steps is the official budget. Running the same
+configuration far past it reveals a plateau followed by an abrupt escape (Table~\ref{tab:long} and Figure~\ref{fig:escape}).
 
 \begin{table}[h]
 \centering
@@ -460,8 +473,8 @@ at a common 50{,}000-step budget. The first logged step (evaluations every
 25{,}000 for $n=5$, 28{,}000 for $n=6$, and not reached within 50{,}000 for
 $n=8$. At $n=4$ the loss is exactly $9.070\times10^{4}$ for the first 11{,}000
 steps, falls to $1.65\times10^{3}$ by step 14{,}000, reaches $0.169$ by step
-30{,}000 and $3.99\times10^{-2}$ by step 50{,}000; at $n=8$ nothing happens
-for 50{,}000 steps.
+30{,}000 and $3.99\times10^{-2}$ by step 50{,}000; at $n=8$ the loss stays at
+$1.000$ for all 50{,}000 steps.
 
 The measured doublings give factors of 12 ($n=2\to4$:
 $1{,}000\to12{,}000$), 12.5 ($n=2.5\to5$) and 14 ($n=3\to6$:
@@ -492,17 +505,18 @@ $n=3,3.5,6$ sweep points.
 A supervised fit of the exact solution, a different objective with the same
 network and optimiser, shows the same structure and puts the escape at about
 step 1{,}200 for $n=2$ and 12{,}000 for $n=4$
-(Section~\ref{sec:mech}), which confirms that the plateau belongs to the
-optimisation rather than to the PDE residual.
+(Section~\ref{sec:mech}), which indicates that the plateau is a property
+of the optimisation.
 
 \section{Interventions}
 \label{sec:interventions}
 
 \subsection{Activation at $n=2$ (RQ1)}
 
-The benchmark fails with \texttt{tanh} and works with $\sin$. The obvious
-explanation is a representational difference, and it is wrong. Running the
-tangent-space diagnostic on both architectures at the same seed-0
+The benchmark fails with \texttt{tanh} and works with $\sin$. A natural
+first explanation is a representational difference, which the measurement
+below does not support. Running the tangent-space diagnostic on both
+architectures at the same seed-0
 initialisation gives essentially identical numbers
 (Table~\ref{tab:activation}): the reachable fraction of the source differs
 by 0.3\%, and $\lambda_{\max}$ differs by 2\%.
@@ -523,15 +537,14 @@ $n=2$. Both rows use the same seed-0 weights; only the activation differs.}
 \label{tab:activation}
 \end{table}
 
-The behavioural difference is real but not representational, and it does not
-respond to the usual frequency remedies either: giving \texttt{tanh}
-Fourier features at frequency $n$ leaves the error at $1.002$, and a larger
-learning rate does not help either. We therefore attribute the
-\texttt{tanh} gap to the optimisation dynamics of the activation rather than
-to spectral bias at the level of the tangent space. This is a negative
-result for the simplest version of the spectral-bias explanation, and it
-matters for the $n\ge4$ story: the two failures must not be collapsed into
-one mechanism.
+The behavioural difference is real and the tangent-space diagnostic does
+not account for it; the usual frequency remedies do not remove it either:
+giving \texttt{tanh} Fourier features at frequency $n$ leaves the error at
+$1.002$, and a larger learning rate does not help. We therefore attribute
+the \texttt{tanh} gap to the optimisation dynamics of the activation. This
+is a negative result for the simplest version of the spectral-bias
+explanation, and it matters for the $n\ge4$ story: the two failures should
+not be collapsed into one mechanism.
 
 \subsection{Interventions at $n\ge4$}
 
@@ -552,24 +565,23 @@ Warm start & $n=4$, initialised from the trained $n=2$ model & $\mathbf{0.506}$ 
 Second seed & $n=4$, seed 1, faithful configuration & $1.000$ \\
 \bottomrule
 \end{tabular}
-\caption{Within the 5{,}000-step budget, at $n\ge4$ almost nothing changes
-the outcome in this table. Fourier features
-move the model off zero but to a wrong solution, which is worse than the
-trivial one. The warm start is the only intervention in this table that
-produces real learning; Sections~\ref{sec:fbpinn} and~\ref{sec:precond}
-depart from the 5{,}000-step, ten-points-per-wavelength setting and do
-better.}
+\caption{Within the 5{,}000-step budget, most interventions in this table
+leave the error at $1.000$. Fourier features decrease the loss but converge
+to a wrong solution whose error exceeds that of the zero solution. The warm
+start is the only intervention in this table that reduces the error below
+one; Sections~\ref{sec:fbpinn} and~\ref{sec:precond} change the sampling or
+the residual and do better.}
 \label{tab:interventions}
 \end{table}
 
 Two rows deserve comment. Fourier features at $n=4$ lower the training loss
 from $8.59\times10^{4}$ to $1.04\times10^{4}$ while the test error rises
-above one: the model has moved, but not towards the solution. The warm
-start behaves differently. Initialised from the converged $n=2$ model, the
-$n=4$ run reduces the error from $1.000$ to $0.63$ within 900 steps and then
-slowly to $0.506$, with the loss falling from $7.9\times10^{4}$ to $3.1\times
-10^{2}$. It is the only run in this table that is not pinned at $u\equiv0$, and
-it remains far from a useful solution.
+above one: the model has left the zero solution without approaching the
+true one. The warm start behaves differently. Initialised from the
+converged $n=2$ model, the $n=4$ run reduces the error from $1.000$ to
+$0.63$ within 900 steps and then slowly to $0.506$, with the loss falling
+from $7.9\times10^{4}$ to $3.1\times10^{2}$. It is the only run in this table
+that leaves the zero solution, and it remains far from a useful solution.
 
 
 \subsection{A grid over learning rate and width}
@@ -595,19 +607,20 @@ every one of the 40 configurations returns exactly $1.000$.}
 At $n=2$ the error depends strongly on both axes, and the best cell is the
 baseline's own configuration ($4.19\times10^{-3}$ at $\mathrm{lr}=10^{-3}$,
 width 150); moving in either direction degrades it, and width 50 never
-recovers. At $n=4$ all 40 configurations return exactly $1.000$. The failure
-is therefore not a tuning problem in the ordinary sense: there is no
-learning rate, at any width, that makes the network leave the zero solution.
+recovers. At $n=4$ all 40 configurations return exactly $1.000$. Within this
+grid, no learning rate at any width makes the network leave the zero solution.
 
 The grid also clarifies the A-type result. A constant learning rate of
 $5\times10^{-3}$ ends \emph{worse} than $10^{-3}$ at every width
 ($1.41\times10^{-2}$ at best against $4.19\times10^{-3}$), because a high
 constant rate keeps the final error noisy. The recipe of
-Section~\ref{sec:a-type} pairs that high rate with cosine decay: the peak
-buys the early progress and the decay recovers the final accuracy, which is
-why it improves both time-to-target and the final error at the same time.
+Section~\ref{sec:a-type} pairs that high rate with cosine decay: the high
+peak accelerates the early progress while the decay recovers the final
+accuracy, which is why the recipe improves both time-to-target and the final
+error.
 
 \section{Natural gradient}
+\label{sec:ngd}
 
 \subsection{Method}
 
@@ -626,8 +639,8 @@ the same residual loss. The Jacobian is assembled row by row with
 
 At $n=2$ the method works as a polish: starting from
 $1.78\times10^{-3}$, 100 steps reach $8.66\times10^{-4}$, monotonically.
-Each step costs about $1.9$\,s against $5.6$\,ms for an Adam step, so this
-is a final-polish tool, not a faster optimiser.
+Each step costs about $1.9$\,s against $5.6$\,ms for an Adam step, so it
+serves as a final-polish tool.
 
 \begin{figure}[h]
 \centering
@@ -640,15 +653,13 @@ fitting 400 values.}
 \label{fig:ngd}
 \end{figure}
 
-At $n=4$ the result depends entirely on how many residual points are used,
-and this is the most instructive part of the study.
+At $n=4$ the outcome depends strongly on how many residual points are used.
 
 \begin{itemize}
 \item With $m=400$ of the 1,760 points, the damped step is accepted after
   backtracking and the training loss falls by a factor of $3.3\times10^{4}$
   over 300 steps. But the test error \emph{rises}: it bottoms out at
-  $0.734$ at step 41 and climbs to $0.932$ by step 300. The optimiser is
-  fitting 400 values, not solving the PDE.
+  $0.734$ at step 41 and climbs to $0.932$ by step 300. The optimiser fits 400 sampled values without solving the PDE.
 \item With all $m=1{,}760$ points, every backtracking level is rejected at
   every step: the accepted step size is zero for all 30 steps and the loss
   stays at $9.070\times10^{4}$.
@@ -678,9 +689,9 @@ length scale much larger than $1/k_0$, so $Au=\Delta u+k_0^2u$ is a
 low-frequency function and has negligible overlap with the
 $k_0$-frequency source. The measured loss confirms this directly: at
 $n=16$ it equals $2.491\times10^{7}$ at every evaluation, and
-$\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$. During the plateau the network is
-not descending slowly towards the solution; it sits at the exact minimum of
-the loss over everything it can reach. The plateau ends when the function
+$\mathbb{E}[f^2]=k_0^4/4=2.55\times10^{7}$. During the plateau the network
+remains at the exact minimum of the loss over the function class it can
+currently represent. The plateau ends when the function
 class changes, and the change is abrupt: at $n=4$ the loss falls from
 $7.9\times10^{4}$ to $1.65\times10^{3}$ between steps 12{,}000 and 14{,}000
 (Figure~\ref{fig:escape}).
@@ -717,8 +728,8 @@ $n$ & weights & $m$ & $\lambda_{\max}$ & @$10^{-10}$ & @$10^{-8}$ & @$10^{-6}$ \
 threshold. At $n=4$ the same checkpoint gives $0.0200$ with $m=400$ and
 $0.0000$ with $m=1{,}760$, so the fraction depends strongly on $m$. The last
 two rows use the warm-start checkpoint at the same $n$ and $m$: the fraction
-is $0.9849$ rather than $0.0000$, so reachability tracks the state of the
-parameters, not the frequency.}
+is $0.9849$ against $0.0000$ for the collapsed state, so reachability tracks
+the state of the parameters at the same frequency.}
 \label{tab:reach}
 \end{table}
 
@@ -749,7 +760,7 @@ boundary between the two Gauss--Newton regimes. With $m=400$ the sampled
 residual has a non-zero reachable component and the optimiser descends; with
 $m=1{,}760$ it has none and every backtracking level is rejected.
 
-\subsection{Reachability is a property of the state, not of the frequency}
+\subsection{Reachability tracks the parameter state}
 
 At matched density and equal batch size, the collapsed $n=4$ checkpoint
 gives $0.0000$ at the $10^{-6}$ threshold while the warm-started checkpoint
@@ -758,8 +769,8 @@ orders of magnitude in $\lambda_{\max}$ as well, but the qualitative point is
 that the source is unreachable at one parameter value and almost fully
 reachable at another, at the same frequency and the same points.
 
-This turns the failure into a basin statement rather than a fixed
-representational limit.
+This turns the failure into a statement about the basin of attraction of the
+collapsed parameters.
 
 \begin{itemize}
 \item At the collapsed point the source has no reachable direction, so
@@ -784,15 +795,15 @@ candidate: the barrier is the same in kind but grows steeply with frequency.
 We did not measure the frequency content of the network during training, so
 this last step is a conjecture, and we flag it as such.
 
-\subsection{Why sub-sampled training looks like progress}
+\subsection{Why a sub-sampled residual can appear to make progress}
 
-The $m$-dependence explains a trap. With 400 of 1,760 points the sampled
-source is reachable, so the optimiser reduces the training loss by a factor
-of $3.3\times10^{4}$, while the test error bottoms at $0.734$ and then
-rises to $0.932$. The fit is wrong between the collocation points;
-Section~\ref{sec:precond} identifies the modes that make this possible. Any
-evaluation that looks only at a training-loss curve on a coarse collocation
-set would report this run as the most successful at $n=4$.
+The $m$-dependence also creates a misleading regime. With 400 of 1{,}760
+points the sampled source is reachable, so the optimiser reduces the
+training loss by a factor of $3.3\times10^{4}$, while the test error reaches
+a minimum of $0.734$ and then rises to $0.932$. The fit is poor between the
+collocation points; Section~\ref{sec:precond} identifies the modes that
+make this possible. An evaluation based only on a training-loss curve at a
+coarse collocation set would rank this run as the most successful at $n=4$.
 
 
 \section{Domain decomposition}
@@ -822,8 +833,7 @@ reimplemented the method in PyTorch. To make that reimplementation
 falsifiable we ran an $S=1$ control, where the window is flat, the
 coordinate is global, and the model must reduce exactly to the baseline. It
 reproduces the baseline error to four digits (Table~\ref{tab:fbpinn}), so the
-differences at $S>1$ are attributable to the decomposition and not to the
-implementation.
+differences at $S>1$ are attributable to the decomposition.
 
 \subsection{Results}
 
@@ -850,13 +860,13 @@ solution.}
 
 Domain decomposition improves $n\ge4$ substantially inside the official
 budget, though Section~\ref{sec:precond} improves it further.
-The comparison that matters is with the plateau of
+The relevant comparison is with the plateau of
 Section~\ref{sec:freq}: the single network at $n=8$ is still flat after
 50{,}000 steps, while the decomposed model reaches $0.340$ in 5{,}000. At
 $n=4$ the decomposed error is $0.602\pm0.007$ in 5{,}000 steps, against
-$1.000$ at the same budget and $0.169$ only after 30{,}000. Decomposition shortens the
-escape. It does not reach $10^{-2}$ within this budget, and it costs $S^2$
-forward passes per step, so it is not a wall-clock win either.
+$1.000$ at the same budget and $0.169$ only after 30{,}000. Decomposition
+shortens the escape. It does not reach $10^{-2}$ within this budget, and it
+costs $S^2$ forward passes per step, so it does not improve wall-clock time.
 
 \subsection{The quantitative prediction fails}
 
@@ -870,16 +880,16 @@ therefore not the dominant factor at this budget.
 
 Three explanations are consistent with what we see, and we cannot separate
 them with the runs available. First, sixteen networks sharing 5000 steps are
-under-trained relative to four. Second, the interface terms make the
-optimisation harder, not easier. Third, and most consistent with the
+under-trained relative to four. Second, the interface terms are likely to
+complicate the optimisation. Third, and most consistent with the
 Gauss--Newton results, the collocation set under-resolves the solution: at
 $n=8$ the training residual is $0.8\%$ of the source while the test error is
 $0.340$, the same residual--error decoupling that appears in
 Section~\ref{sec:mech}. We tested the third prediction: raising the
 collocation density from 20 to 40 points per wavelength changes $0.620$ to
 $0.619$ (seed 0; the three-seed spread at 20 points is $0.588$--$0.619$), so
-under-resolution is not the explanation. The decoupling is the
-near-null-mode blindness of Section~\ref{sec:precond}.
+which does not support an under-resolution explanation. The decoupling is
+consistent with the near-null-mode blindness of Section~\ref{sec:precond}.
 
 
 \section{A preconditioned residual}
@@ -896,14 +906,14 @@ where $\lambda_k$ are the eigenvalues of the discrete Laplacian. A mode with
 $\mu\approx0$ can be added to the solution with almost no change in the
 residual loss, while changing the solution by its full amplitude.
 
-This is exactly what the fast-escape runs do. A Fourier analysis of the
+The fast-escape runs show the same pattern. A Fourier analysis of the
 trained $n=4$ model shows the target modes $(\pm4,\pm4)$ at amplitude
 $0.24$, together with spurious modes at $(\pm1,\mp4)$ at amplitude $0.09$,
 about 35\% of the target. (The FFT reports cycles per unit length; in the
 sine basis $\sin(\pi kx)$ the target is mode $k=l=8$ and the spurious peak is
-$(k,l)=(2,8)$.) In the three recipe checkpoints of
-Section~\ref{sec:precond} the same spurious mode is 3.6\%, 4.5\% and 2.8\% of
-the target (three seeds): the preconditioner suppresses it by an order of
+$(k,l)=(2,8)$.) In the three recipe checkpoints of the
+ablation (Table~\ref{tab:ablation}) the same spurious mode is 3.6\%, 4.5\%
+and 2.8\% of the target: the preconditioner suppresses it by an order of
 magnitude. On the $40\times40$ grid the corresponding
 multipliers are
 
@@ -915,7 +925,7 @@ multipliers are
 mode & $\lambda_k+\lambda_l$ & $\mu$ & residual per unit amplitude \\
 \midrule
 $(8,8)$ target & 1220 & 588 & 1$\times$ \\
-$(2,8)$ observed & $\approx$647 & $\approx$16 & 37$\times$ smaller \\
+$(2,8)$ observed & $\approx$650 & $\approx$18 & 33$\times$ smaller \\
 $(4,7)$ closest to zero & 627.5 & 4.2 & 141$\times$ smaller \\
 \bottomrule
 \end{tabular}
@@ -958,8 +968,8 @@ points per wavelength it tracks it.}
 \label{tab:gridprec}
 \end{table}
 
-This is the practical lesson: a preconditioner can only work on a grid that
-resolves the modes it is supposed to penalise.
+The practical consequence is that the preconditioner requires a grid that
+resolves the modes it penalises.
 
 \subsection{Method}
 
@@ -983,7 +993,7 @@ model & configuration & rel.\ $L^2$ & total (s) \\
 \midrule
 single network & $n=4$, 20 points/$\lambda$ & $0.0888$ & 81 \\
 single network & $n=4$, $\epsilon=0.005$ & $\mathbf{0.0798\pm0.0059}$ & 78 \\
-single network & $n=4$, 30 points/$\lambda$ & $\mathbf{0.0699}$ & 71 \\
+single network & $n=4$, 30 points/$\lambda$, $\epsilon=0.005$ & $\mathbf{0.0699}$ & 71 \\
 single network & $n=4$, 40 points/$\lambda$ & $0.0701$ & 78 \\
 \midrule
 single network & $n=8$, 20 points/$\lambda$ & $0.1975$ & 75 \\
@@ -1004,16 +1014,16 @@ error that the baseline needs 30{,}000 steps to approach at $n=4$.}
 \label{tab:precond}
 \end{table}
 
-The single-network recipe is the strongest result of the study. At $n=4$ with
-the default smoothing it reaches $0.0888$ in 5000 steps and 81\,s, against
-$0.169$ after 30{,}000 steps for the baseline; with $\epsilon=0.005$ the
-three-seed mean is $0.0798\pm0.0059$. More collocation points give a small
-further gain at $n=4$: 30 points per wavelength with $\epsilon=0.005$
-reaches $0.0699$ in 71\,s and 40 points reaches $0.0701$ in 78\,s (one seed
-each). In wall-clock terms the $n=4$ run
-takes about 80\,s (78--81\,s across the settings) against 345\,s for the
-baseline's 30{,}000-step run, at a lower
-error, so the improvement is both in steps and in time.
+Among the interventions tested, the single-network recipe gives the lowest
+errors. At $n=4$ with the default smoothing it reaches $0.0888$ in 5000
+steps and 81\,s, against $0.169$ after 30{,}000 steps for the baseline; with
+$\epsilon=0.005$ the three-seed mean is $0.0798\pm0.0059$. More collocation
+points give a small further gain at $n=4$: 30 points per wavelength with
+$\epsilon=0.005$ reaches $0.0699$ in 71\,s and 40 points reaches $0.0701$ in
+78\,s (one seed each). In wall-clock terms the $n=4$ runs take 71--81\,s
+(78--81\,s at 20 points/$\lambda$) against 345\,s for the baseline's
+30{,}000-step run, at a lower error, so the improvement is visible in both
+steps and time.
 
 At $n=8$ the first result was $0.1975$, and it did not move under three
 further increases in effort: 40 points per wavelength gives $0.1931$,
@@ -1024,7 +1034,7 @@ smoothing of the preconditioner: at $n=8$, $\epsilon k_0^2=253$ flattens
 exactly the modes with $|\mu|$ below that value. Reducing $\epsilon$ to
 $0.05$ gives $0.1263$, to $0.02$ gives $0.1026$ and to $0.005$ gives
 $0.1018\pm0.0018$; the improvement saturates below $\epsilon\approx0.02$.
-The grid itself is faithful throughout: the trained model's preconditioned
+At $n=8$ the grid is faithful throughout: the trained model's preconditioned
 residual has ratio $2.26$ to the error at $N=160$ and $2.28$ at $N=320$.
 
 \subsection{Ablation}
@@ -1063,8 +1073,8 @@ $0.087\pm0.006$ at $n=4$.}
 \centering
 \figorbox{figs/fig_ablation.pdf}{0.95\linewidth}
 \caption{Ablation of the two ingredients. The first-layer scale alone leaves
-the plateau but lands on a wrong solution; the preconditioner alone never
-leaves it; only the combination reaches a small error.}
+the plateau but converges to a wrong solution; the preconditioner alone
+remains on the plateau; the combination reaches a small error.}
 \label{fig:ablation}
 \end{figure}
 
@@ -1073,17 +1083,18 @@ is correct (it approximates the $L^2$ error) but the run is still inside the
 plateau: the supervised fit with a normal initialisation needs about
 12{,}000 steps to escape, and this budget is 5{,}000, so the error stays at
 $1.000$. With the first-layer scale alone the network leaves the plateau in
-a few hundred steps, but the plain residual cannot see the near-null modes,
-so it settles at $0.607\pm0.017$ (three seeds, range $0.588$--$0.619$). The
-scale buys the escape and the preconditioner selects the solution.
+a few hundred steps, but the plain residual cannot resolve the near-null
+modes, so the error settles at $0.607\pm0.017$ (three seeds, range
+$0.588$--$0.619$). The scale enables the escape and the preconditioner
+selects the solution.
 
 Domain decomposition and preconditioning do not combine. FBPINN alone gives
 $0.602\pm0.007$ at $n=4$ (three seeds) and $0.340$ at $n=8$; with the
 preconditioned residual it
 gives $0.868$ and $0.914$. The windowed sum produces sharp structure at the
 interfaces, the global sine-basis inverse amplifies those components, and the
-optimiser is dominated by them. The preconditioner is valid only for error
-that lies in the part of the sine basis the grid resolves.
+optimiser is dominated by them. The preconditioner applies reliably when the error lies in the part of the
+sine basis resolved by the grid.
 
 \section{Scale-up: frequency, grid, dimension, and width}
 \label{sec:scaleup}
@@ -1100,8 +1111,8 @@ pool assigned one die to each run; the first batch of 39 runs took
 \paragraph{Frequency.}
 Table~\ref{tab:scale_freq} runs the recipe at $n=16$, $32$ and $64$ with 20
 points per wavelength. Two observations follow. First, the first-layer scale
-must track $n$: the same $5n$ rule as at $n=4,8$ (80 at $n=16$, 160 at
-$n=32$, 320 at $n=64$), and one step below it the run is pinned at $1.000$.
+scales with $n$: the same $5n$ rule as at $n=4,8$ (80 at $n=16$, 160 at
+$n=32$, 320 at $n=64$), and halving the scale leaves the run at $1.000$.
 Second, with the right scale the recipe keeps working up to $1{,}638{,}400$
 collocation points, and the error grows smoothly with frequency: $0.080$ at
 $n=4$, $0.102$ at $n=8$, $0.137$ at $n=16$, $0.224$ at $n=32$ and $0.408$ at
@@ -1136,12 +1147,12 @@ Table~\ref{tab:scale_grid} refines the collocation grid at fixed $n$. The
 error improves by 14\% at $n=4$ (from $0.0798$ to $0.0686$) and saturates by
 40 points per wavelength ($0.0693$ at 80); at $n=8$ the gain is 3\%, and at
 $n=16$ (409{,}600 points, 40 points per wavelength) it is zero
-($0.1375\pm0.0026$ against $0.1374\pm0.0036$). A grid control without the
+($0.1375\pm0.0027$ against $0.1374\pm0.0036$). A grid control without the
 first-layer scale and without the preconditioner stays at $1.000$ at $n=4$
 and $n=8$ with 40 points per wavelength. At $n=32$ a smaller smoothing
 ($\epsilon=0.002$: $0.224$; $\epsilon=0.001$: $0.245$) does not improve on
-$\epsilon=0.005$ ($0.224$). The remaining error is therefore not a
-resolution or smoothing artefact.
+$\epsilon=0.005$ ($0.224$). The remaining error therefore does not
+appear to be a resolution or smoothing artefact.
 
 \begin{table}[h]
 \centering
@@ -1152,7 +1163,7 @@ $n$ & 20 pts/$\lambda$ & 40 pts/$\lambda$ & 80 pts/$\lambda$ & grid control \\
 \midrule
 4 & $0.0798\pm0.0059$ & $\mathbf{0.0686\pm0.0013}$ & $0.0693\pm0.0021$ & $1.000$ \\
 8 & $0.1018\pm0.0018$ & $0.0988\pm0.0010$ & $0.0984\pm0.0009$ & $1.000$ \\
-16 & $0.1374\pm0.0036$ & $0.1375\pm0.0026$ & -- & -- \\
+16 & $0.1374\pm0.0036$ & $0.1375\pm0.0027$ & -- & -- \\
 \bottomrule
 \end{tabular}
 \caption{Scale-up in grid resolution (recipe, $\epsilon=0.005$; mean$\pm$std
@@ -1201,8 +1212,8 @@ other row is one seed.}
 \end{table}
 
 \paragraph{Width.}
-Wider and deeper networks do not help. With the recipe at 20 points per
-wavelength, width 256 with depth 4 gives $0.104\pm0.024$ at $n=4$ and
+Wider and deeper networks do not reduce the error. With the recipe at 20
+points per wavelength, width 256 with depth 4 gives $0.104\pm0.024$ at $n=4$ and
 $0.141\pm0.026$ at $n=8$ (three seeds each), and width 512 with depth 3
 gives $0.078$ and $0.151$ (one seed each), against $0.0798\pm0.0059$ and
 $0.1018\pm0.0018$ for width 150. Capacity is therefore not the bottleneck at
@@ -1210,18 +1221,19 @@ this budget, consistent with the earlier width tests
 (Section~\ref{sec:interventions}).
 
 \section{Discussion}
+\label{sec:discussion}
 
 \paragraph{Two failure modes, one symptom.} Every failure analysed here ends
-at $u\equiv0$ within the official budget, which makes the failures look
-alike. They are not. The
+at $u\equiv0$ within the official budget, so the end states look alike,
+although the mechanisms differ. The
 \texttt{tanh} failure at $n=2$ has a healthy tangent space (the source
 reachability is the same as with $\sin$), so it is an optimisation
 phenomenon. Within the official budget the $n\ge4$ runs sit at an exact minimum of the
 loss over the low-frequency class, and every optimiser we tried stays there,
 including Gauss--Newton with the full collocation set. Given enough steps the
-$n=4$ run does leave, at step 12{,}000, so the minimum is a basin rather than a wall: the same $n=4$ network,
-started from the $n=2$
-solution, has a $0.985$ reachable fraction and learns. Reporting only the
+$n=4$ run does leave, at step 12{,}000, so the minimum is a local basin with a finite escape time: the same $n=4$
+network, started from the $n=2$ solution, has a $0.985$ reachable fraction
+and learns. Reporting only the
 end state would have suggested a single mechanism for both.
 
 \paragraph{Conditioning versus representation.} The two are often presented
@@ -1230,29 +1242,30 @@ orthogonality argument: over the low-frequency class the loss is minimised
 at zero, so the network must change class before any optimiser can help.
 Conditioning decides how hard that change is, and it worsens sharply with
 frequency: the tangent kernel's largest eigenvalue grows as $k_0^4$, and the
-learning-rate recipe that buys 30\% at $n=2$ buys nothing at $n=4$.
+learning-rate recipe that yields 30\% at $n=2$ gives no improvement at
+$n=4$.
 
 \paragraph{What works.} The analysis says the remedy must let the network
 produce $k_0$-frequency content and must make the loss sensitive to error
 that lives near the circle $|k|=k_0$. Three interventions bracket the
-options. Fourier feature mappings at the target frequency do not help: they
-add the right frequency to the \emph{input}, but the hard boundary factor and
-the layers behind it still have to synthesise it, and the run converges to a
-wrong solution (Table~\ref{tab:interventions}). A warm start from the
+options. Fourier feature mappings at the target frequency do not help: adding the
+frequency to the \emph{input} leaves the hard boundary factor and the layers
+behind it to synthesise the output, and the run converges to a wrong
+solution (Table~\ref{tab:interventions}). A warm start from the
 converged $n=2$ solution raises the reachable fraction at the same $n$ and
 $m$ from $0.0000$ to $0.9849$ and reaches $0.506$. Domain decomposition
 localises the residual and reaches $0.602$ at $n=4$ and $0.340$ at $n=8$, but
 its interface structure defeats the preconditioner
-(Section~\ref{sec:precond}). The one combination that works is
+(Section~\ref{sec:precond}). Among the combinations tested, the most effective is
 first-layer scaling to leave the plateau, a Dirichlet-preconditioned residual
 to penalise the near-null modes, and 20 points per wavelength so that the
 grid resolves them: $0.080\pm0.006$ at $n=4$ in 5000 steps, $0.0699$ at 30
-points per wavelength, and $0.102\pm0.002$ at $n=8$, where the baseline is
-still $1.000$ after 50{,}000.
+points per wavelength, and $0.102\pm0.002$ at $n=8$, where the baseline
+remains at $1.000$ after 50{,}000 steps.
 
-\paragraph{Practical warning.} A sub-sampled residual loss is not a
-reliable proxy for the PDE error in this regime. Our $m=400$ run would look
-like a success on a training-loss plot.
+\paragraph{Practical warning.} In this regime a sub-sampled residual loss
+is an unreliable proxy for the PDE error: the $m=400$ run of
+Section~\ref{sec:mech} would appear successful on a training-loss plot.
 
 \section{Limitations}
 
@@ -1262,7 +1275,7 @@ like a success on a training-loss plot.
   heterogeneous media is untested.
 \item The A-type result covers $n=2$ only, with three seeds. At $n\ge4$
   the baseline needs 30{,}000 steps to reach an error the recipe reaches in
-  5{,}000, so the comparison is in steps-to-error rather than wall-clock.
+  5{,}000, so the comparison there is in steps-to-error.
 \item The diagnostic is computed in float32; a reachable fraction of
   $0.000$ means ``below $10^{-8}$ relative eigenvalue'', not an exact zero
   in exact arithmetic.
@@ -1283,9 +1296,10 @@ like a success on a training-loss plot.
 \end{itemize}
 
 \section{Conclusion}
+\label{sec:conclusion}
 
 The DeepXDE Helmholtz benchmark trains at two wavelengths and appears to fail
-at four. We showed that this is a plateau, not a wall: at $n=4$ the loss
+at four. We showed that this is a plateau: at $n=4$ the loss
 holds exactly its $u\equiv0$ value for 11{,}000 steps, escapes at 12{,}000,
 reaches $0.169$ by 30{,}000 and $0.040$ by 50{,}000, while $n=8$ is still flat
 after 50{,}000. Across a sweep of eight frequencies the escape step grows
@@ -1304,14 +1318,14 @@ $0.340$ within the official budget, and the preconditioned recipe reaches
 $0.080\pm0.006$ at $n=4$ and $0.102\pm0.002$ at $n=8$. Two hypotheses did
 not survive measurement: a static tangent-space reachability measure does not
 separate the two frequencies at initialisation, and the same measure rules out
-a representational account of the \texttt{tanh} failure. Inside the regime where training succeeds, a
+a representational account of the \texttt{tanh} failure. In the regime where training succeeds ($n=2$), a
 simple learning-rate recipe delivers a 30\% reduction in time-to-target.
 A scale-up on four NPU cards confirms the picture at a larger scale: the
 recipe extends to $1.6\times10^6$ collocation points ($0.137$, $0.224$ and
 $0.408$ at $n=16$, $32$, $64$) and to 3D Helmholtz, where the $n=4$ baseline
 is again $1.000$ and the same recipe reaches $0.297$, while a 40
-points/$\lambda$ grid only improves $n=4$ to $0.0686$ and wider networks do
-not help.
+points/$\lambda$ grid improves $n=4$ to $0.0686$ and wider networks do not
+improve the error.
 \appendix
 \section{Reproduction}
 
