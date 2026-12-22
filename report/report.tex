@@ -218,8 +218,8 @@ Section~\ref{sec:precond}.
 
 \paragraph{Second-order and natural-gradient methods.} Gauss--Newton and
 natural-gradient updates rescale the parameter space by the curvature of the
-loss or by the Fisher metric~\cite{amari}. The dual form we use is the
-standard least-squares Gauss--Newton step, and its attraction here is that it
+loss or by the Fisher metric~\cite{amari,martens2020,martens2010}. The dual form we use is the
+standard least-squares Gauss--Newton step~\cite{nocedal,more1978}, and its attraction here is that it
 is invariant to the overall scale of $J$, which is exactly the quantity that
 grows as $k_0^4$.
 
@@ -237,7 +237,7 @@ with $k_0=2\pi n$, exact solution $u^\star=\sin(k_0x)\sin(k_0y)$ and source
 $f=k_0^2\sin(k_0x)\sin(k_0y)$. The network is
 $[2,150,150,150,1]$ with $\sin$ activation and Glorot-uniform
 initialisation, and the boundary condition is imposed exactly through
-$u=x(1-x)y(1-y)\,\mathrm{NN}(x,y)$. Training uses Adam at
+$u=x(1-x)y(1-y)\,\mathrm{NN}(x,y)$. Training uses Adam~\cite{kingma2015} at
 $\mathrm{lr}=10^{-3}$ for 5000 steps. Collocation is ten points per
 wavelength, which gives $(10n)^2$ domain points, $4\cdot10n$ boundary
 points, and a test set of $(30n)^2$ points.
@@ -606,7 +606,8 @@ error.
 
 \subsection{Method}
 
-We implemented the dual form of the Gauss--Newton step. With residual
+We implemented the dual form of the Gauss--Newton step
+\cite{nocedal,more1978}. With residual
 vector $r(\theta)\in\mathbb{R}^m$ and Jacobian
 $J=\partial r/\partial\theta$, the update is
 \begin{equation}
@@ -614,8 +615,13 @@ $J=\partial r/\partial\theta$, the update is
 \end{equation}
 solved in the $m\times m$ residual space, with $\lambda$ set relative to
 $\mathrm{mean}\,\mathrm{diag}(JJ^{\top})$ and a backtracking line search on
-the same residual loss. The Jacobian is assembled row by row with
-\texttt{autograd.grad}, which is slow but works on the NPU.
+the same residual loss. This is the damped Gauss--Newton
+(Levenberg--Marquardt) step; its curvature matrix is the Gauss--Newton matrix
+$J^{\top}J$ of the sampled residual, which we compute from the exact
+Jacobian rather than from an empirical-Fisher approximation
+\cite{kunstner2019}. The natural-gradient view~\cite{amari,martens2020}
+motivates the rescaling by curvature. The Jacobian is assembled row by row
+with \texttt{autograd.grad}, which is slow but works on the NPU.
 
 \subsection{Results}
 
@@ -1390,6 +1396,12 @@ summarised in Sections~\ref{sec:grid}, \ref{sec:precond} and their tables.}
 \bibitem{fbpin} B. Moseley, A. Markham, T. Nissen-Meyer, Finite basis physics-informed neural networks (FBPINNs): a scalable domain decomposition approach for solving differential equations, \emph{Adv. Comput. Math.} 49 (2023) 62.
 \bibitem{erslang} Y. A. Erlangga, C. Vuik, C. W. Oosterlee, A novel multigrid based preconditioner for heterogeneous Helmholtz problems, \emph{SIAM J. Sci. Comput.} 27 (2006) 1471--1492.
 \bibitem{amari} S.-I. Amari, Natural gradient works efficiently in learning, \emph{Neural Comput.} 10 (1998) 251--276.
+\bibitem{nocedal} J. Nocedal, S. J. Wright, \emph{Numerical Optimization}, 2nd ed., Springer, 2006.
+\bibitem{more1978} J. J. Mor\'e, The Levenberg--Marquardt algorithm: implementation and theory, in: \emph{Numerical Analysis} (Dundee, 1977), Lecture Notes in Mathematics 630, Springer, 1978, pp. 105--116.
+\bibitem{martens2010} J. Martens, Deep learning via Hessian-free optimization, \emph{ICML} 2010.
+\bibitem{martens2020} J. Martens, New insights and perspectives on the natural gradient method, \emph{J. Mach. Learn. Res.} 21 (2020) 1--76.
+\bibitem{kunstner2019} F. Kunstner, L. Balles, P. Hennig, Limitations of the empirical Fisher approximation for natural gradient descent, \emph{NeurIPS} 2019.
+\bibitem{kingma2015} D. P. Kingma, J. Ba, Adam: a method for stochastic optimization, \emph{ICLR} 2015.
 \end{thebibliography}
 
 \end{document}
